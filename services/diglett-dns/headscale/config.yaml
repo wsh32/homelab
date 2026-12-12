@@ -48,13 +48,19 @@ dns:
   magic_dns: true
   base_domain: ts.home
   nameservers:
-    global:
-      # AdGuard (100.64.1.2) is the only nameserver pushed to Tailscale
-      # clients. It forwards everything not matching *.wsh/*.home to
-      # 8.8.8.8/8.8.4.4 itself -- exposing 8.8.8.8 directly here too would
-      # let clients intermittently pick it for *.wsh queries, which it
-      # can't resolve (NXDOMAIN / ERR_NAME_NOT_RESOLVED).
-      - 100.64.1.2  # diglett-dns static Tailscale IP
+    # Split DNS: only homelab domains go through AdGuard (100.64.1.2) over the
+    # Tailscale tunnel. Regular internet DNS uses the device's own resolver
+    # (WiFi DHCP / cellular). This avoids a bootstrap deadlock on iOS where a
+    # global nameserver requires the Tailscale data-plane to diglett-dns to be
+    # established before ANY DNS works -- causing the whole network to appear
+    # broken immediately after Tailscale connects.
+    split:
+      ts.home:
+        - 100.64.1.2
+      wsh:
+        - 100.64.1.2
+      home:
+        - 100.64.1.2
 
 oidc:
   only_start_if_oidc_is_available: false
