@@ -47,6 +47,7 @@ log:
 dns:
   magic_dns: true
   base_domain: ts.home
+  override_local_dns: false
   nameservers:
     # Split DNS: only homelab domains go through AdGuard (100.64.1.2) over the
     # Tailscale tunnel. Regular internet DNS uses the device's own resolver
