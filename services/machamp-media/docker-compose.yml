@@ -83,10 +83,9 @@ services:
       - /mnt/nas/docker/gluetun:/gluetun
     environment:
       VPN_SERVICE_PROVIDER: private internet access
-      VPN_TYPE: wireguard
+      VPN_TYPE: openvpn
       OPENVPN_USER: ${PIA_USERNAME}
       OPENVPN_PASSWORD: ${PIA_PASSWORD}
-      SERVER_REGIONS: US East
       FIREWALL_INPUT_PORTS: "8080"
       UPDATER_VPN_SERVICE_PROVIDERS: private internet access
     healthcheck:
