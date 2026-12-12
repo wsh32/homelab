@@ -86,6 +86,7 @@ services:
       OPENVPN_PASSWORD: ${PIA_PASSWORD}
       SERVER_REGIONS: US East
       FIREWALL_INPUT_PORTS: "8080"
+      UPDATER_VPN_SERVICE_PROVIDERS: private internet access
     healthcheck:
       test: ["CMD", "/gluetun-entrypoint", "healthcheck"]
       interval: 30s
