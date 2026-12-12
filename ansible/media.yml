@@ -466,6 +466,25 @@
             label: "{{ item.path }}"
           become: true
 
+    # ── Gluetun server list ─────────────────────────────────────────────────────
+    # gluetun's embedded servers.json grows stale when PIA rotates server IPs.
+    # Run the gluetun update subcommand as a one-shot container before each
+    # deploy to write a fresh list to the NFS volume before gluetun starts.
+
+    - name: Create gluetun data directory on NFS
+      ansible.builtin.file:
+        path: /mnt/nas/docker/gluetun
+        state: directory
+      become: true
+
+    - name: Refresh gluetun PIA server list
+      ansible.builtin.shell: |
+        docker run --rm \
+          -v /mnt/nas/docker/gluetun:/gluetun \
+          {{ (_media_compose_config.stdout | from_json).services.gluetun.image }} \
+          update -enduser --providers "private internet access"
+      become: true
+
     - name: Start machamp-media compose stack
       community.docker.docker_compose_v2:
         project_src: /home/{{ ansible_user }}/homelab/services/machamp-media
