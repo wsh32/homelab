@@ -47,14 +47,12 @@ log:
 dns:
   magic_dns: true
   base_domain: ts.home
-  override_local_dns: false
   nameservers:
-    # Split DNS: only homelab domains go through AdGuard (100.64.1.2) over the
-    # Tailscale tunnel. Regular internet DNS uses the device's own resolver
-    # (WiFi DHCP / cellular). This avoids a bootstrap deadlock on iOS where a
-    # global nameserver requires the Tailscale data-plane to diglett-dns to be
-    # established before ANY DNS works -- causing the whole network to appear
-    # broken immediately after Tailscale connects.
+    # 1.1.1.1 as global ensures iOS connectivity checks (which use DNS before
+    # WireGuard is established) succeed without needing the Tailscale tunnel.
+    # Homelab domains are overridden by split to route through AdGuard instead.
+    global:
+      - 1.1.1.1
     split:
       ts.home:
         - 100.64.1.2
