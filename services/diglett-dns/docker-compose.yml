@@ -15,7 +15,7 @@ services:
     # Admin password (bcrypt) and DNS rewrites are committed in AdGuardHome.yaml.
 
   headscale:
-    image: headscale/headscale:v0.28.0
+    image: headscale/headscale:v0.29.8
     container_name: headscale
     restart: unless-stopped
     networks:
