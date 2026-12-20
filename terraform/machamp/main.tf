@@ -50,7 +50,7 @@ module "services" {
   node_name     = local.node
   vm_id         = local.vms["machamp-media"].vm_id
   name          = "machamp-media"
-  description   = "Media VM -- Jellyfin, Servarr stack, qBittorrent (Quadro P2200 passthrough)"
+  description   = "Media VM -- Jellyfin, Servarr stack, qBittorrent (RTX 3060 passthrough)"
   tags          = ["machamp", "gpu", "media"]
   image_file_id = proxmox_download_file.ubuntu_2404.id
 
@@ -71,6 +71,6 @@ module "services" {
   machine          = "q35"
   hostpci_mappings = var.services_gpu_mappings
   # Fill in services_gpu_mappings in terraform.tfvars after creating the Proxmox
-  # hardware mapping. See GPU passthrough section in docs/runbook.md.
+  # hardware mapping for rtx-3060. See GPU passthrough section in docs/runbook.md.
   # Applying this to a running VM requires a full VM restart.
 }
