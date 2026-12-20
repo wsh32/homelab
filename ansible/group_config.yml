@@ -19,6 +19,12 @@ nodes:
       proxmox_node: machamp
       ansible_user: ubuntu
 
+  metagross:
+    group: metagross_vms
+    vars:
+      proxmox_node: metagross
+      ansible_user: ubuntu
+
   geodude:
     group: geodude_vms
     vars:

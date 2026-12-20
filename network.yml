@@ -11,10 +11,11 @@
 #   .4–.19   physical nodes
 #   .20–.29  Diglett VMs (VM IDs 200–299)
 #   .30–.49  Machamp VMs (VM IDs 100–199)
+#   .50–.69  Metagross VMs (VM IDs 400–499)
 #   .100+    DHCP (router managed)
 #
 # Tailscale topology:
-#   Physical Proxmox nodes (diglett, machamp, geodude) run Tailscale hosted tailnet.
+#   Physical Proxmox nodes (diglett, machamp, metagross, geodude) run Tailscale hosted tailnet.
 #   They advertise their vm_bridge_subnet as a subnet route, giving hosted-tailnet
 #   devices access to VMs via the internal bridge (vmbr1).
 #   vm_bridge_subnet: the /24 advertised; vm_bridge_ip: the node's address on that bridge.
@@ -159,17 +160,38 @@ locations:
             vm_id: 202
             ansible_managed: false  # HAOS -- no SSH access via Ansible
 
-      machamp:
+      metagross:
         ip: 192.168.0.5
+        type: proxmox
+        ansible_user: root
+        bridge_port: nic0
+        vm_bridge_subnet: "10.0.5.0/24"
+        vm_bridge_ip: "10.0.5.1"
+        pci_mappings:
+          - id: quadro-p2200
+            path: "0000:41:00.0"
+            description: "Quadro P2200 GPU"
+        vms:
+          metagross-ai:
+            ip: 192.168.0.50
+            bridge_ip: 10.0.5.50
+            vm_id: 400
+            vm_roles: [ai, gpu]
+            pci_passthrough:
+              devices: [quadro-p2200]  # references pci_mappings id on parent node
+              nvidia_disable_gsp_firmware: true  # Pascal (GP10x) doesn't support GSP firmware in passthrough
+
+      machamp:
+        ip: 192.168.0.8
         type: proxmox
         ansible_user: root
         bridge_port: nic0
         vm_bridge_subnet: "10.0.2.0/24"
         vm_bridge_ip: "10.0.2.1"
         pci_mappings:
-          - id: quadro-p2200
-            path: "0000:41:00.0"
-            description: "Quadro P2200 GPU"
+          - id: rtx-3060
+            path: "0000:XX:XX.X"  # TODO: fill in after running `lspci -nn` on machamp (Phase 5)
+            description: "RTX 3060 GPU"
         vms:
           machamp-media:
             ip: 192.168.0.30
@@ -177,8 +199,7 @@ locations:
             vm_id: 100
             vm_roles: [media, gpu]
             pci_passthrough:
-              devices: [quadro-p2200]  # references pci_mappings id on parent node
-              nvidia_disable_gsp_firmware: true  # Pascal (GP10x) doesn't support GSP firmware in passthrough
+              devices: [rtx-3060]  # references pci_mappings id on parent node
             nfs_mounts:
               - export: docker
                 mount: /mnt/nas/docker

@@ -1,0 +1,9 @@
+proxmox_endpoint  = "https://192.168.0.5:8006"
+proxmox_api_token = "terraform@pam!terraform=<uuid>"
+ssh_public_key    = "ssh-ed25519 AAAA..."
+vm_password       = "changeme"
+timezone          = "America/Los_Angeles"
+
+# GPU passthrough for metagross-ai (quadro-p2200).
+# Create the hardware mapping first: pvesh create /cluster/mapping/pci ...
+# ai_gpu_mappings = ["quadro-p2200"]
