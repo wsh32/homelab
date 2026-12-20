@@ -171,6 +171,9 @@ locations:
           - id: quadro-p2200
             path: "0000:41:00.0"
             description: "Quadro P2200 GPU"
+          - id: rtx-6000-ada
+            path: "0000:61:00.0"
+            description: "RTX 6000 Ada GPU"
         vms:
           metagross-ai:
             ip: 192.168.0.50
@@ -190,8 +193,8 @@ locations:
         vm_bridge_ip: "10.0.2.1"
         pci_mappings:
           - id: rtx-3060
-            path: "0000:XX:XX.X"  # TODO: fill in after running `lspci -nn` on machamp (Phase 5)
-            description: "RTX 3060 GPU"
+            path: "0000:06:00.0"
+            description: "RTX 3060 LHR GPU"
         vms:
           machamp-media:
             ip: 192.168.0.30
