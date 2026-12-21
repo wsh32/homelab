@@ -69,16 +69,25 @@
   become: true
   when: "'installed' not in _nvidia_dkms_status.stdout"
 
-- name: Extract NVIDIA driver .run installer
+- name: Extract NVIDIA open kernel module source from .run installer
   ansible.builtin.command:
     cmd: "/tmp/NVIDIA-Linux-x86_64-{{ nvidia_host_driver_version }}.run --extract-only --target /tmp/nvidia-driver-{{ nvidia_host_driver_version }}"
-    creates: "/tmp/nvidia-driver-{{ nvidia_host_driver_version }}/kernel"
+    creates: "/tmp/nvidia-driver-{{ nvidia_host_driver_version }}/kernel-open"
+  become: true
+  when: "'installed' not in _nvidia_dkms_status.stdout"
+
+- name: Copy NVIDIA open kernel source to DKMS source directory
+  ansible.builtin.copy:
+    src: "/tmp/nvidia-driver-{{ nvidia_host_driver_version }}/kernel-open/"
+    dest: "/usr/src/nvidia-{{ nvidia_host_driver_version }}/"
+    remote_src: true
+    mode: preserve
   become: true
   when: "'installed' not in _nvidia_dkms_status.stdout"
 
 - name: Register NVIDIA kernel module with DKMS
   ansible.builtin.command:
-    cmd: "dkms add /tmp/nvidia-driver-{{ nvidia_host_driver_version }}/kernel"
+    cmd: "dkms add nvidia/{{ nvidia_host_driver_version }}"
     creates: "/var/lib/dkms/nvidia/{{ nvidia_host_driver_version }}"
   become: true
   when: "'installed' not in _nvidia_dkms_status.stdout"
@@ -88,7 +97,6 @@
     cmd: "dkms build nvidia/{{ nvidia_host_driver_version }}"
   become: true
   when: "'installed' not in _nvidia_dkms_status.stdout"
-  register: _nvidia_dkms_build
 
 - name: Install NVIDIA kernel module via DKMS
   ansible.builtin.command:
