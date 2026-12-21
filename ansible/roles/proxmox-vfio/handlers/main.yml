@@ -1,0 +1,5 @@
+---
+
+- name: Rebuild initramfs
+  ansible.builtin.command: update-initramfs -u
+  become: true

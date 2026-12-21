@@ -31,6 +31,7 @@
 
   roles:
     - role: proxmox
+    - role: proxmox-vfio
 
 # ── Play 3: Push ACL to Tailscale ────────────────────────────────────────────
 - name: Push Tailscale ACL
