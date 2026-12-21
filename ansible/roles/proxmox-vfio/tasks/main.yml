@@ -33,6 +33,26 @@
     name:
       - dkms
       - "pve-headers-{{ ansible_kernel }}"
+      - curl
+    state: present
+    update_cache: true
+  become: true
+
+- name: Add NVIDIA CUDA apt repository GPG key
+  ansible.builtin.shell:
+    cmd: >
+      curl -fsSL
+      https://developer.download.nvidia.com/compute/cuda/repos/debian12/x86_64/3bf863cc.pub
+      | gpg --dearmor -o /usr/share/keyrings/nvidia-cuda-keyring.gpg
+    creates: /usr/share/keyrings/nvidia-cuda-keyring.gpg
+  become: true
+
+- name: Add NVIDIA CUDA apt repository
+  ansible.builtin.apt_repository:
+    repo: >-
+      deb [signed-by=/usr/share/keyrings/nvidia-cuda-keyring.gpg]
+      https://developer.download.nvidia.com/compute/cuda/repos/debian12/x86_64/ /
+    filename: nvidia-cuda
     state: present
     update_cache: true
   become: true
