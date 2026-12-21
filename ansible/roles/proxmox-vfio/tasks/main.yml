@@ -53,16 +53,15 @@
     state: present
     update_cache: true
   become: true
-  register: _kernel_install
 
-- name: Reboot to apply new kernel (required for DKMS build to have matching headers)
-  ansible.builtin.reboot:
-    reboot_timeout: 300
+- name: Get the installed proxmox headers kernel version
+  ansible.builtin.shell: dpkg-query -f='${Package}\n' -W 'proxmox-headers-7.3.*-pve' | sort -V | tail -1 | sed 's/proxmox-headers-//'
+  register: _proxmox_headers_kernel
+  changed_when: false
   become: true
-  when: _kernel_install.changed
 
-- name: Check if NVIDIA kernel module is already installed via DKMS
-  ansible.builtin.command: "dkms status nvidia/{{ nvidia_host_driver_version }}"
+- name: Check if NVIDIA kernel module is already installed via DKMS for the headers kernel
+  ansible.builtin.command: "dkms status nvidia/{{ nvidia_host_driver_version }} -k {{ _proxmox_headers_kernel.stdout }}/x86_64"
   register: _nvidia_dkms_status
   changed_when: false
   failed_when: false
@@ -76,31 +75,42 @@
   become: true
   when: "'installed' not in _nvidia_dkms_status.stdout"
 
-- name: Temporarily unbind first GPU from vfio-pci for NVIDIA driver installation
-  ansible.builtin.shell: |
-    pci="{{ _vfio_pci_map.values() | first }}"
-    if [ -f "/sys/bus/pci/drivers/vfio-pci/unbind" ]; then
-      echo "$pci" > /sys/bus/pci/drivers/vfio-pci/unbind 2>/dev/null || true
-      echo "" > "/sys/bus/pci/devices/$pci/driver_override" 2>/dev/null || true
-    fi
+- name: Extract NVIDIA open kernel module source from .run installer
+  ansible.builtin.command:
+    cmd: "/tmp/NVIDIA-Linux-x86_64-{{ nvidia_host_driver_version }}.run --extract-only --target /tmp/nvidia-driver-{{ nvidia_host_driver_version }}"
+    creates: "/tmp/nvidia-driver-{{ nvidia_host_driver_version }}/kernel-open"
   become: true
   when: "'installed' not in _nvidia_dkms_status.stdout"
 
-- name: Install NVIDIA kernel module via .run installer (no-opengl, DKMS-managed)
+- name: Run NVIDIA installer to register DKMS source (uses --no-opengl-files, ignore load error)
   ansible.builtin.command:
     cmd: "/tmp/NVIDIA-Linux-x86_64-{{ nvidia_host_driver_version }}.run --no-opengl-files --dkms --silent --tmpdir=/tmp"
   become: true
+  failed_when: false
   when: "'installed' not in _nvidia_dkms_status.stdout"
-  notify: Rebuild initramfs
 
-- name: Rebind first GPU to vfio-pci after NVIDIA driver installation
-  ansible.builtin.shell: |
-    pci="{{ _vfio_pci_map.values() | first }}"
-    modprobe -r nvidia_drm nvidia_modeset nvidia_uvm nvidia 2>/dev/null || true
-    echo "vfio-pci" > "/sys/bus/pci/devices/$pci/driver_override" 2>/dev/null || true
-    echo "$pci" > /sys/bus/pci/drivers_probe 2>/dev/null || true
+- name: Check if DKMS source was registered by installer
+  ansible.builtin.stat:
+    path: "/usr/src/nvidia-{{ nvidia_host_driver_version }}"
+  register: _nvidia_dkms_src
   become: true
-  when: "'installed' not in _nvidia_dkms_status.stdout"
+
+- name: Build NVIDIA kernel module for target kernel via DKMS
+  ansible.builtin.command:
+    cmd: "dkms build nvidia/{{ nvidia_host_driver_version }} -k {{ _proxmox_headers_kernel.stdout }}/x86_64"
+  become: true
+  when:
+    - "'installed' not in _nvidia_dkms_status.stdout"
+    - _nvidia_dkms_src.stat.exists
+
+- name: Install NVIDIA kernel module for target kernel via DKMS
+  ansible.builtin.command:
+    cmd: "dkms install nvidia/{{ nvidia_host_driver_version }} -k {{ _proxmox_headers_kernel.stdout }}/x86_64"
+  become: true
+  when:
+    - "'installed' not in _nvidia_dkms_status.stdout"
+    - _nvidia_dkms_src.stat.exists
+  notify: Rebuild initramfs
 
 - name: Blacklist nouveau
   ansible.builtin.copy:
