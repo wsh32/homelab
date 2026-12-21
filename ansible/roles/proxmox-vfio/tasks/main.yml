@@ -34,8 +34,14 @@
     state: absent
   loop:
     - /etc/apt/sources.list.d/nvidia-cuda.list
-    - /etc/apt/sources.list.d/cuda-debian12-x86_64.list
     - /usr/share/keyrings/nvidia-cuda-keyring.gpg
+  become: true
+
+- name: Purge cuda-keyring package if installed (removes its broken SHA1 apt source)
+  ansible.builtin.apt:
+    name: cuda-keyring
+    state: absent
+    purge: true
   become: true
 
 - name: Install DKMS and PVE kernel headers

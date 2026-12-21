@@ -21,6 +21,15 @@
   hosts: proxmox
   gather_facts: true
 
+  pre_tasks:
+    - name: Purge cuda-keyring if present (its SHA1 apt source breaks apt update)
+      ansible.builtin.apt:
+        name: cuda-keyring
+        state: absent
+        purge: true
+      become: true
+      failed_when: false
+
   roles:
     - role: base
 
