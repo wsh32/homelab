@@ -49,24 +49,31 @@
     name:
       - dkms
       - "pve-headers-{{ ansible_kernel }}"
+      - wget
     state: present
     update_cache: true
   become: true
 
-- name: Enable non-free component in Debian apt sources
-  ansible.builtin.replace:
-    path: /etc/apt/sources.list.d/debian.sources
-    regexp: '^(Components: main contrib non-free-firmware)$'
-    replace: 'Components: main contrib non-free non-free-firmware'
+- name: Check if NVIDIA kernel module is already installed via DKMS
+  ansible.builtin.command: "dkms status nvidia/{{ nvidia_host_driver_version }}"
+  register: _nvidia_dkms_status
+  changed_when: false
+  failed_when: false
   become: true
-  notify: Update apt cache
 
-- name: Install NVIDIA driver (provides kernel DKMS module for host-side GPU reset)
-  ansible.builtin.apt:
-    name: nvidia-driver
-    state: present
-    update_cache: false
+- name: Download NVIDIA driver .run installer
+  ansible.builtin.get_url:
+    url: "https://us.download.nvidia.com/XFree86/Linux-x86_64/{{ nvidia_host_driver_version }}/NVIDIA-Linux-x86_64-{{ nvidia_host_driver_version }}.run"
+    dest: "/tmp/NVIDIA-Linux-x86_64-{{ nvidia_host_driver_version }}.run"
+    mode: "0755"
   become: true
+  when: "'installed' not in _nvidia_dkms_status.stdout"
+
+- name: Install NVIDIA kernel module via .run installer (kernel-module-only, DKMS-managed)
+  ansible.builtin.command:
+    cmd: "/tmp/NVIDIA-Linux-x86_64-{{ nvidia_host_driver_version }}.run --kernel-module-only --dkms --silent --tmpdir=/tmp"
+  become: true
+  when: "'installed' not in _nvidia_dkms_status.stdout"
   notify: Rebuild initramfs
 
 - name: Blacklist nouveau
