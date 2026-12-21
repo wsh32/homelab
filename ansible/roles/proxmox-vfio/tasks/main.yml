@@ -69,9 +69,9 @@
   become: true
   when: "'installed' not in _nvidia_dkms_status.stdout"
 
-- name: Install NVIDIA kernel module via .run installer (kernel-module-only, DKMS-managed)
+- name: Install NVIDIA kernel module via .run installer (no-opengl, DKMS-managed)
   ansible.builtin.command:
-    cmd: "/tmp/NVIDIA-Linux-x86_64-{{ nvidia_host_driver_version }}.run --kernel-module-only --dkms --silent --tmpdir=/tmp"
+    cmd: "/tmp/NVIDIA-Linux-x86_64-{{ nvidia_host_driver_version }}.run --no-opengl-files --dkms --silent --tmpdir=/tmp"
   become: true
   when: "'installed' not in _nvidia_dkms_status.stdout"
   notify: Rebuild initramfs
