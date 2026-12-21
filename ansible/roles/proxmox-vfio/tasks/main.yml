@@ -85,13 +85,17 @@
   become: true
   when: "'installed' not in _nvidia_dkms_status.stdout"
 
-- name: Temporarily unbind first GPU from vfio-pci for NVIDIA driver installation
+- name: Temporarily unbind VM GPU devices from vfio-pci for NVIDIA driver installation
   ansible.builtin.shell: |
-    pci="{{ _vfio_pci_map.values() | first }}"
+    pci="{{ item }}"
     if [ -f /sys/bus/pci/drivers/vfio-pci/unbind ]; then
       echo "$pci" > /sys/bus/pci/drivers/vfio-pci/unbind 2>/dev/null || true
       echo "" > /sys/bus/pci/devices/$pci/driver_override 2>/dev/null || true
     fi
+  loop: >-
+    {{ _vfio_gpu_vms
+       | map(attribute='value.pci_passthrough.devices') | flatten | unique
+       | map('extract', _vfio_pci_map) | list }}
   become: true
   when: "'installed' not in _nvidia_dkms_status.stdout"
 
@@ -102,12 +106,13 @@
   when: "'installed' not in _nvidia_dkms_status.stdout"
   notify: Rebuild initramfs
 
-- name: Rebind first GPU to vfio-pci after NVIDIA driver installation
+- name: Unload NVIDIA driver and rebind VM GPU devices to vfio-pci
   ansible.builtin.shell: |
-    pci="{{ _vfio_pci_map.values() | first }}"
     modprobe -r nvidia_drm nvidia_modeset nvidia_uvm nvidia 2>/dev/null || true
-    echo "vfio-pci" > /sys/bus/pci/devices/$pci/driver_override 2>/dev/null || true
-    echo "$pci" > /sys/bus/pci/drivers_probe 2>/dev/null || true
+    {% for path in _vfio_gpu_vms | map(attribute='value.pci_passthrough.devices') | flatten | unique | map('extract', _vfio_pci_map) | list %}
+    echo "vfio-pci" > /sys/bus/pci/devices/{{ path }}/driver_override 2>/dev/null || true
+    echo "{{ path }}" > /sys/bus/pci/drivers_probe 2>/dev/null || true
+    {% endfor %}
   become: true
   when: "'installed' not in _nvidia_dkms_status.stdout"
 
