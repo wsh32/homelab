@@ -1,5 +1,10 @@
 ---
 
+- name: Update apt cache
+  ansible.builtin.apt:
+    update_cache: true
+  become: true
+
 - name: Rebuild initramfs
   ansible.builtin.command: update-initramfs -u
   become: true

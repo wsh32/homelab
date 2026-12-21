@@ -38,24 +38,12 @@
     update_cache: true
   become: true
 
-- name: Add NVIDIA CUDA apt repository GPG key
-  ansible.builtin.shell:
-    cmd: >
-      curl -fsSL
-      https://developer.download.nvidia.com/compute/cuda/repos/debian12/x86_64/3bf863cc.pub
-      | gpg --dearmor -o /usr/share/keyrings/nvidia-cuda-keyring.gpg
-    creates: /usr/share/keyrings/nvidia-cuda-keyring.gpg
-  become: true
-
-- name: Add NVIDIA CUDA apt repository
-  ansible.builtin.apt_repository:
-    repo: >-
-      deb [signed-by=/usr/share/keyrings/nvidia-cuda-keyring.gpg]
-      https://developer.download.nvidia.com/compute/cuda/repos/debian12/x86_64/ /
-    filename: nvidia-cuda
+- name: Install cuda-keyring package (provides NVIDIA apt repo + modern GPG key)
+  ansible.builtin.apt:
+    deb: https://developer.download.nvidia.com/compute/cuda/repos/debian12/x86_64/cuda-keyring_1.1-1_all.deb
     state: present
-    update_cache: true
   become: true
+  notify: Update apt cache
 
 - name: Install NVIDIA open kernel DKMS module
   ansible.builtin.apt:
