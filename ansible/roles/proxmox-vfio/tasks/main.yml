@@ -28,27 +28,38 @@
   meta: end_host
   when: _vfio_gpu_vms | length == 0
 
+- name: Remove stale NVIDIA CUDA apt sources if present
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/apt/sources.list.d/nvidia-cuda.list
+    - /etc/apt/sources.list.d/cuda-debian12-x86_64.list
+    - /usr/share/keyrings/nvidia-cuda-keyring.gpg
+  become: true
+
 - name: Install DKMS and PVE kernel headers
   ansible.builtin.apt:
     name:
       - dkms
       - "pve-headers-{{ ansible_kernel }}"
-      - curl
     state: present
     update_cache: true
   become: true
 
-- name: Install cuda-keyring package (provides NVIDIA apt repo + modern GPG key)
-  ansible.builtin.apt:
-    deb: https://developer.download.nvidia.com/compute/cuda/repos/debian12/x86_64/cuda-keyring_1.1-1_all.deb
-    state: present
+- name: Enable non-free component in Debian apt sources
+  ansible.builtin.replace:
+    path: /etc/apt/sources.list.d/debian.sources
+    regexp: '^(Components: main contrib non-free-firmware)$'
+    replace: 'Components: main contrib non-free non-free-firmware'
   become: true
   notify: Update apt cache
 
-- name: Install NVIDIA open kernel DKMS module
+- name: Install NVIDIA driver (provides kernel DKMS module for host-side GPU reset)
   ansible.builtin.apt:
-    name: nvidia-open-kernel-dkms
+    name: nvidia-driver
     state: present
+    update_cache: false
   become: true
   notify: Rebuild initramfs
 
