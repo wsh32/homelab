@@ -32,6 +32,7 @@
       - rsync
       - cron
       - avahi-daemon
+      - python3-pip
     state: present
     update_cache: true
     lock_timeout: 300
