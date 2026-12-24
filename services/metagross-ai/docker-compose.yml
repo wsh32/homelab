@@ -1,18 +1,32 @@
 services:
-  # LLM inference server. Models live on the local NVMe root disk (/var/lib/ollama)
-  # -- not NFS -- so weights page into VRAM at full speed. Models are re-pullable,
-  # so a VM rebuild just re-downloads them.
-  # Clients on the LAN reach Ollama directly at http://192.168.0.50:11434.
-  ollama:
-    image: ollama/ollama:0.31.2
-    container_name: ollama
+  # OpenAI-compatible LLM inference server.
+  # Models are downloaded to /var/lib/vllm/models on first start (re-pullable on rebuild).
+  # API endpoint: http://192.168.0.50:8000/v1  (chat/completions, completions, models)
+  #
+  # To change the model, set VLLM_MODEL in .env or update the command below, then
+  # docker compose up -d --force-recreate.
+  vllm:
+    image: vllm/vllm-openai:latest
+    container_name: vllm
     restart: unless-stopped
     runtime: nvidia
+    ipc: host
     ports:
-      - "11434:11434"
+      - "8000:8000"
     volumes:
-      - /var/lib/ollama:/root/.ollama
+      - /var/lib/vllm/models:/root/.cache/huggingface
     environment:
-      OLLAMA_HOST: 0.0.0.0
       NVIDIA_VISIBLE_DEVICES: all
-      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      # Set HF_TOKEN in .env if the model requires a HuggingFace access token
+      HUGGING_FACE_HUB_TOKEN: ${HF_TOKEN:-}
+    # Qwen2.5-72B-Instruct-AWQ: ~37GB VRAM, fits in the RTX 6000 Ada's 48GB.
+    # No HF token required. Swap VLLM_MODEL in .env to change models.
+    command: >-
+      --model ${VLLM_MODEL:-Qwen/Qwen2.5-72B-Instruct-AWQ}
+      --gpu-memory-utilization 0.90
+      --max-model-len 32768
+      --served-model-name default
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1

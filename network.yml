@@ -190,8 +190,8 @@ locations:
               # RTX 6000 Ada (Ada Lovelace) supports GSP firmware in passthrough --
               # do NOT set nvidia_disable_gsp_firmware (that flag is Pascal-only).
             services:
-              - name: ollama
-                port: 11434
+              - name: vllm
+                port: 8000
                 authentik: none
 
       machamp:

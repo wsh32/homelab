@@ -16,9 +16,9 @@
 
   tasks:
 
-    - name: Create Ollama local model directory
+    - name: Create vLLM model cache directory
       ansible.builtin.file:
-        path: /var/lib/ollama
+        path: /var/lib/vllm/models
         state: directory
         mode: "0755"
       become: true
