@@ -51,7 +51,7 @@ IP ranges: physical nodes `.4–.19` (`.7` = alakazam-deploy), diglett-dns VM sp
 | diglett-haos VM | diglett-haos | 192.168.0.22 | Static (Terraform) -- Home Assistant OS |
 | machamp-media VM | machamp-media | 192.168.0.30 | Static (Terraform) |
 | machamp-dev VM | machamp-dev | 192.168.0.31 | Static (Terraform) |
-| machamp-ai VM | machamp-ai | 192.168.0.32 | Static (Terraform) -- Ollama LLM host (RTX 6000 Ada) |
+| metagross-ai VM | metagross-ai | 192.168.0.50 | Static (Terraform) -- Ollama LLM host (RTX 6000 Ada) |
 
 ---
 
@@ -214,7 +214,7 @@ services that depend on those external keys.
 | Proxmox host | 4GB | -- | OS overhead |
 | machamp-media | 32GB | 8 | All Docker Compose services; GPU passthrough (Quadro P2200) for Jellyfin |
 | machamp-dev | 16GB | 6 | Development workstation |
-| machamp-ai | 64GB | 16 | Ollama LLM host; GPU passthrough (RTX 6000 Ada). RAM pinned (no ballooning under passthrough) |
+| metagross-ai | 64GB | 16 | Ollama LLM host; GPU passthrough (RTX 6000 Ada). RAM pinned (no ballooning under passthrough) |
 | Headroom | 12GB | -- | Future VMs / workloads |
 
 ### Services node (planned -- 128GB RAM, Ryzen 7 3700x 8c/16t)
@@ -309,7 +309,7 @@ Authentik provides OIDC SSO for internal services; configure OIDC clients post-d
 |---------|-------|
 | Ubuntu Server | Development workstation |
 
-**machamp-ai** (`192.168.0.32`):
+**metagross-ai** (`192.168.0.50`):
 
 | Service | Notes |
 |---------|-------|

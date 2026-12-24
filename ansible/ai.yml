@@ -1,5 +1,5 @@
 ---
-# Configure machamp-ai: NVIDIA drivers (via gpu.yml import), NFS mount,
+# Configure metagross-ai: NVIDIA drivers (via gpu.yml import), NFS mount,
 # and the Ollama + Open WebUI compose stack.
 # Run after base.yml (Docker must be installed first).
 #
@@ -10,8 +10,8 @@
 # picks up the nvidia runtime on a clean kernel load.
 - import_playbook: gpu.yml
 
-- name: Configure machamp-ai (NFS, Ollama compose stack)
-  hosts: machamp-ai
+- name: Configure metagross-ai (NFS, Ollama compose stack)
+  hosts: metagross-ai
   gather_facts: true
 
   tasks:
@@ -38,25 +38,25 @@
 
     - name: Ensure homelab services directory exists on VM
       ansible.builtin.file:
-        path: /home/{{ ansible_user }}/homelab/services/machamp-ai
+        path: /home/{{ ansible_user }}/homelab/services/metagross-ai
         state: directory
         owner: "{{ ansible_user }}"
         group: "{{ ansible_user }}"
         mode: "0755"
       become: true
 
-    - name: Sync machamp-ai compose stack to VM
+    - name: Sync metagross-ai compose stack to VM
       ansible.posix.synchronize:
-        src: "{{ playbook_dir }}/../services/machamp-ai/"
-        dest: /home/{{ ansible_user }}/homelab/services/machamp-ai/
+        src: "{{ playbook_dir }}/../services/metagross-ai/"
+        dest: /home/{{ ansible_user }}/homelab/services/metagross-ai/
         delete: true
         recursive: true
         rsync_opts:
           - "--chown={{ ansible_user }}:{{ ansible_user }}"
 
-    - name: Start machamp-ai compose stack
+    - name: Start metagross-ai compose stack
       community.docker.docker_compose_v2:
-        project_src: /home/{{ ansible_user }}/homelab/services/machamp-ai
+        project_src: /home/{{ ansible_user }}/homelab/services/metagross-ai
         state: present
         pull: missing
       become: true
