@@ -44,6 +44,7 @@
         name: "huggingface_hub[cli]"
         state: present
         executable: pip3
+        extra_args: "--break-system-packages"
       become: true
 
     - name: Download llama models
