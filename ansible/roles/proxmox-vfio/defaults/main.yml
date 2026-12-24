@@ -1,0 +1,4 @@
+---
+# Version of the NVIDIA driver to install on Proxmox hosts for the VFIO reset hookscript.
+# Must support the GPUs in use. Update when guest VMs are upgraded.
+nvidia_host_driver_version: "620.73.04"

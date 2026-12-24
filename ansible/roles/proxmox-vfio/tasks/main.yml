@@ -1,0 +1,189 @@
+---
+# Configure NVIDIA GPU passthrough on Proxmox hosts:
+#   - NVIDIA open kernel module (host-side only, used to reset GPU state after VM stop)
+#   - Early vfio-pci binding so the GPU is never touched by another driver at boot
+#   - Hookscript that cycles the nvidia driver after each VM stop to fix the
+#     Ada/Ampere GSP reset bug (vfio-pci FLR does not fully reset the GSP CPU;
+#     loading + unloading the nvidia driver does)
+
+- name: Load GPU passthrough config from network.yml
+  vars:
+    _net: "{{ lookup('file', playbook_dir + '/../network.yml') | from_yaml }}"
+    _node: >-
+      {{ _net.locations.values()
+         | map(attribute='nodes') | map('default', {})
+         | map('dict2items') | flatten
+         | selectattr('key', 'equalto', inventory_hostname)
+         | map(attribute='value') | first | default({}) }}
+  set_fact:
+    _vfio_node: "{{ _node }}"
+    _vfio_pci_map: >-
+      {{ dict(_node.get('pci_mappings', []) | map(attribute='id')
+         | zip(_node.get('pci_mappings', []) | map(attribute='path'))) }}
+    _vfio_gpu_vms: >-
+      {{ _node.get('vms', {}) | dict2items
+         | selectattr('value.pci_passthrough', 'defined') | list }}
+
+- name: Skip host if no GPU passthrough VMs defined
+  meta: end_host
+  when: _vfio_gpu_vms | length == 0
+
+- name: Remove stale NVIDIA CUDA apt sources if present
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/apt/sources.list.d/nvidia-cuda.list
+    - /usr/share/keyrings/nvidia-cuda-keyring.gpg
+  become: true
+
+- name: Purge cuda-keyring package if installed (removes its broken SHA1 apt source)
+  ansible.builtin.apt:
+    name: cuda-keyring
+    state: absent
+    purge: true
+  become: true
+
+- name: Install DKMS and latest Proxmox kernel + headers
+  ansible.builtin.apt:
+    name:
+      - dkms
+      - proxmox-kernel-7.3
+      - proxmox-headers-7.3
+    state: present
+    update_cache: true
+  become: true
+
+- name: Get the installed proxmox headers kernel version
+  ansible.builtin.shell: dpkg-query -f='${Package}\n' -W 'proxmox-headers-7.3.*-pve' | sort -V | tail -1 | sed 's/proxmox-headers-//'
+  register: _proxmox_headers_kernel
+  changed_when: false
+  become: true
+
+- name: Check if NVIDIA kernel module is already installed via DKMS for the headers kernel
+  ansible.builtin.command: "dkms status nvidia/{{ nvidia_host_driver_version }} -k {{ _proxmox_headers_kernel.stdout }}/x86_64"
+  register: _nvidia_dkms_status
+  changed_when: false
+  failed_when: false
+  become: true
+
+- name: Remove any partial NVIDIA DKMS source directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "/usr/src/nvidia-{{ nvidia_host_driver_version }}"
+    - "/usr/src/nvidia-__VERSION_STRING"
+  become: true
+  when: "'installed' not in _nvidia_dkms_status.stdout"
+
+- name: Download NVIDIA driver .run installer
+  ansible.builtin.get_url:
+    url: "https://us.download.nvidia.com/XFree86/Linux-x86_64/{{ nvidia_host_driver_version }}/NVIDIA-Linux-x86_64-{{ nvidia_host_driver_version }}.run"
+    dest: "/tmp/NVIDIA-Linux-x86_64-{{ nvidia_host_driver_version }}.run"
+    mode: "0755"
+  become: true
+  when: "'installed' not in _nvidia_dkms_status.stdout"
+
+- name: Temporarily unbind VM GPU devices from vfio-pci for NVIDIA driver installation
+  ansible.builtin.shell: |
+    pci="{{ item }}"
+    if [ -f /sys/bus/pci/drivers/vfio-pci/unbind ]; then
+      echo "$pci" > /sys/bus/pci/drivers/vfio-pci/unbind 2>/dev/null || true
+      echo "" > /sys/bus/pci/devices/$pci/driver_override 2>/dev/null || true
+    fi
+  loop: >-
+    {{ _vfio_gpu_vms
+       | map(attribute='value.pci_passthrough.devices') | flatten | unique
+       | map('extract', _vfio_pci_map) | list }}
+  become: true
+  when: "'installed' not in _nvidia_dkms_status.stdout"
+
+- name: Install NVIDIA kernel module via .run installer (no-opengl, DKMS-managed)
+  ansible.builtin.command:
+    cmd: "/tmp/NVIDIA-Linux-x86_64-{{ nvidia_host_driver_version }}.run --no-opengl-files --dkms --silent --tmpdir=/tmp"
+  become: true
+  when: "'installed' not in _nvidia_dkms_status.stdout"
+  notify: Rebuild initramfs
+
+- name: Unload NVIDIA driver and rebind VM GPU devices to vfio-pci
+  ansible.builtin.shell: |
+    modprobe -r nvidia_drm nvidia_modeset nvidia_uvm nvidia 2>/dev/null || true
+    {% for path in _vfio_gpu_vms | map(attribute='value.pci_passthrough.devices') | flatten | unique | map('extract', _vfio_pci_map) | list %}
+    echo "vfio-pci" > /sys/bus/pci/devices/{{ path }}/driver_override 2>/dev/null || true
+    echo "{{ path }}" > /sys/bus/pci/drivers_probe 2>/dev/null || true
+    {% endfor %}
+  become: true
+  when: "'installed' not in _nvidia_dkms_status.stdout"
+
+- name: Build NVIDIA kernel module for new kernel via DKMS
+  ansible.builtin.command:
+    cmd: "dkms build nvidia/{{ nvidia_host_driver_version }} -k {{ _proxmox_headers_kernel.stdout }}/x86_64"
+  become: true
+  when: "'installed' not in _nvidia_dkms_status.stdout"
+  failed_when: false
+
+- name: Install NVIDIA kernel module for new kernel via DKMS
+  ansible.builtin.command:
+    cmd: "dkms install nvidia/{{ nvidia_host_driver_version }} -k {{ _proxmox_headers_kernel.stdout }}/x86_64"
+  become: true
+  when: "'installed' not in _nvidia_dkms_status.stdout"
+  failed_when: false
+
+- name: Blacklist nouveau
+  ansible.builtin.copy:
+    dest: /etc/modprobe.d/blacklist-nouveau.conf
+    content: |
+      blacklist nouveau
+      options nouveau modeset=0
+    mode: "0644"
+  become: true
+  notify: Rebuild initramfs
+
+- name: Get PCI vendor:device IDs for GPU passthrough devices
+  ansible.builtin.shell:
+    cmd: "lspci -n -s {{ item }} | awk '{print $3}'"
+  loop: >-
+    {{ _vfio_gpu_vms
+       | map(attribute='value.pci_passthrough.devices') | flatten | unique
+       | map('extract', _vfio_pci_map) | list }}
+  register: _vfio_pci_ids
+  changed_when: false
+  become: true
+
+- name: Configure early vfio-pci binding for GPU devices
+  ansible.builtin.copy:
+    dest: /etc/modprobe.d/vfio-pci-ids.conf
+    content: |
+      options vfio-pci ids={{ _vfio_pci_ids.results | map(attribute='stdout') | join(',') }}
+    mode: "0644"
+  become: true
+  notify: Rebuild initramfs
+
+- name: Load vfio modules early in initramfs
+  ansible.builtin.copy:
+    dest: /etc/initramfs-tools/modules
+    content: |
+      vfio
+      vfio_iommu_type1
+      vfio_pci
+    mode: "0644"
+  become: true
+  notify: Rebuild initramfs
+
+- name: Deploy NVIDIA VFIO reset hookscript
+  ansible.builtin.template:
+    src: nvidia-vfio-reset.sh.j2
+    dest: /var/lib/vz/snippets/nvidia-vfio-reset.sh
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+
+- name: Register hookscript on GPU passthrough VMs
+  ansible.builtin.command: >
+    qm set {{ item.value.vm_id }}
+    --hookscript local:snippets/nvidia-vfio-reset.sh
+  loop: "{{ _vfio_gpu_vms }}"
+  changed_when: false
+  become: true
