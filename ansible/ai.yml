@@ -13,7 +13,11 @@
 #   ssh ubuntu@metagross-ai
 #   llama-switch /models/<path-to-shard1.gguf>
 
-- import_playbook: gpu.yml
+- name: Install NVIDIA drivers on AI VMs
+  hosts: ai
+  gather_facts: true
+  roles:
+    - role: nvidia
 
 - name: Configure metagross-ai (llama.cpp inference stack)
   hosts: metagross-ai
@@ -28,10 +32,18 @@
         mode: "0755"
       become: true
 
+    - name: Install python3-pip
+      ansible.builtin.apt:
+        name: python3-pip
+        state: present
+        update_cache: false
+      become: true
+
     - name: Install huggingface_hub CLI
       ansible.builtin.pip:
         name: "huggingface_hub[cli]"
         state: present
+        executable: pip3
       become: true
 
     - name: Download llama models
