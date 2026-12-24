@@ -311,10 +311,12 @@ Authentik provides OIDC SSO for internal services; configure OIDC clients post-d
 
 **metagross-ai** (`192.168.0.50`):
 
+Dedicated LLM inference backend. Agentic frontends (Open WebUI, bots, etc.) run on a
+separate VM and talk to Ollama over the LAN at `http://192.168.0.50:11434`.
+
 | Service | Notes |
 |---------|-------|
 | Ollama | LLM inference server; RTX 6000 Ada passthrough. Models stored on the local NVMe root disk (re-pullable on rebuild) |
-| Open WebUI | Web chat frontend for Ollama; access gated by Authentik forwardAuth |
 
 GPU passthrough uses the `rtx-6000-ada` Proxmox hardware mapping. Unlike the Pascal
 P2200 on machamp-media, the Ada GPU supports GSP firmware in passthrough, so

@@ -1,6 +1,6 @@
 ---
-# Configure metagross-ai: NVIDIA drivers (via gpu.yml import), NFS mount,
-# and the Ollama + Open WebUI compose stack.
+# Configure metagross-ai: NVIDIA drivers (via gpu.yml import) and the Ollama
+# inference server compose stack.
 # Run after base.yml (Docker must be installed first).
 #
 # Usage:
@@ -10,30 +10,17 @@
 # picks up the nvidia runtime on a clean kernel load.
 - import_playbook: gpu.yml
 
-- name: Configure metagross-ai (NFS, Ollama compose stack)
+- name: Configure metagross-ai (Ollama inference stack)
   hosts: metagross-ai
   gather_facts: true
 
   tasks:
-
-    - name: Mount NFS shares
-      ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/nfs-mount.yml"
-      vars:
-        nfs_mount_path: "{{ item.mount }}"
-        nfs_source_path: "{{ item.source }}"
-      loop: "{{ nfs_mounts }}"
 
     - name: Create Ollama local model directory
       ansible.builtin.file:
         path: /var/lib/ollama
         state: directory
         mode: "0755"
-      become: true
-
-    - name: Create Open WebUI data directory on NFS
-      ansible.builtin.file:
-        path: /mnt/nas/docker/open-webui
-        state: directory
       become: true
 
     - name: Ensure homelab services directory exists on VM
