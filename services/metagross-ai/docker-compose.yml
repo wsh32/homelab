@@ -1,0 +1,30 @@
+services:
+  # OpenAI-compatible LLM inference server (llama.cpp, built from source with CUDA).
+  # API: http://192.168.0.50:8000/v1  (chat/completions, completions, models)
+  # Models live at /var/lib/llama/models on the host NVMe (re-downloadable on rebuild).
+  #
+  # To switch models at runtime: llama-switch <path-to-shard1.gguf>
+  llama:
+    build: .
+    container_name: llama
+    restart: unless-stopped
+    runtime: nvidia
+    ipc: host
+    ports:
+      - "8000:8000"
+    volumes:
+      - /var/lib/llama/models:/models
+    environment:
+      NVIDIA_VISIBLE_DEVICES: all
+    command: >-
+      --model ${LLAMA_MODEL_PATH}
+      -ngl 99
+      --parallel 4
+      --ctx-size 32768
+      --port 8000
+      --host 0.0.0.0
+      --alias default
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1

@@ -1,0 +1,40 @@
+#!/bin/bash
+# Switch the active llama.cpp model and restart the container.
+# Pass the path to shard 1 of the model (inside the container at /models/...).
+# llama.cpp auto-loads subsequent shards from the same directory.
+#
+# Usage:
+#   llama-switch <path-to-shard1.gguf>
+#   llama-switch /models/AtomicChat--Qwen4-35B-A3B-Uncensored-GGUF/Qwen4-35B-A3B-Uncensored-AD-Q4_K_M-00001-of-00002.gguf
+set -euo pipefail
+
+COMPOSE_DIR="/home/ubuntu/homelab/services/metagross-ai"
+ENV_FILE="$COMPOSE_DIR/.env"
+MODEL="${1:-}"
+
+if [[ -z "$MODEL" ]]; then
+  echo "Usage: llama-switch <path-to-shard1.gguf>"
+  echo ""
+  echo "Available models (shard 1 files):"
+  find /var/lib/llama/models -name '*-00001-of-*.gguf' -o -name '*.gguf' \
+    | grep -v '\-0000[2-9]-of-' \
+    | sed 's|/var/lib/llama/models|/models|' \
+    | sort \
+    || echo "  (none yet -- run ansible/ai.yml to download)"
+  exit 1
+fi
+
+CURRENT=$(grep '^LLAMA_MODEL_PATH=' "$ENV_FILE" 2>/dev/null | cut -d= -f2- || echo "(unset)")
+if [[ "$CURRENT" == "$MODEL" ]]; then
+  echo "Already running $MODEL -- nothing to do."
+  exit 0
+fi
+
+echo "Switching $CURRENT → $MODEL"
+sed -i "s|^LLAMA_MODEL_PATH=.*|LLAMA_MODEL_PATH=$MODEL|" "$ENV_FILE"
+
+cd "$COMPOSE_DIR"
+docker compose up -d --force-recreate llama
+
+echo "Restarting with $MODEL. Follow startup with:"
+echo "  docker logs -f llama"

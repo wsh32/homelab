@@ -1,0 +1,23 @@
+---
+# llama.cpp inference server configuration for metagross-ai.
+#
+# llama_models: downloaded to /var/lib/llama/models by ansible/ai.yml.
+#   repo:    HuggingFace repo (org/name)
+#   include: glob for files to download (use quant-specific glob to avoid
+#            pulling every quant in the repo)
+#
+# llama_default_model: path inside the container (/models/...) written to
+#   .env only on first deploy (force: false). Switch at runtime with:
+#     llama-switch /models/<path-to-shard1.gguf>
+#
+# hf_token: pass via -e hf_token=hf_xxx for gated models.
+llama_models:
+  # 35B MoE uncensored -- default; good quality, 48K context comfortable
+  - repo: AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF
+    include: "Qwen4-35B-A3B-Uncensored-AD-IQ4_XS-*.gguf"
+  # 14B abliterated -- switch to this for very large context (250K+ tokens)
+  - repo: bartowski/huihui-ai_Qwen3-14B-abliterated-GGUF
+    include: "huihui-ai_Qwen3-14B-abliterated-IQ4_XS.gguf"
+
+# Default loaded at first deploy. Switch at runtime: llama-switch <path>
+llama_default_model: /models/AtomicChat--Qwen4-35B-A3B-Uncensored-GGUF/Qwen4-35B-A3B-Uncensored-AD-IQ4_XS-00001-of-00002.gguf

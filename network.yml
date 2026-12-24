@@ -187,6 +187,12 @@ locations:
             vm_roles: [ai, gpu]
             pci_passthrough:
               devices: [rtx-6000-ada]  # references pci_mappings id on parent node
+              # RTX 6000 Ada (Ada Lovelace) supports GSP firmware in passthrough --
+              # do NOT set nvidia_disable_gsp_firmware (that flag is Pascal-only).
+            services:
+              - name: vllm
+                port: 8000
+                authentik: none
 
       machamp:
         ip: 192.168.0.8
