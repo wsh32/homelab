@@ -40,7 +40,7 @@
 
     - name: Install huggingface_hub CLI into venv
       ansible.builtin.pip:
-        name: "huggingface_hub[cli]"
+        name: "huggingface_hub[cli]==0.26.3"
         state: present
         virtualenv: /opt/hf-venv
         virtualenv_command: python3 -m venv
