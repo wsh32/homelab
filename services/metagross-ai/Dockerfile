@@ -24,9 +24,8 @@ FROM nvidia/cuda:12.6.3-cudnn-runtime-ubuntu24.04
 
 RUN apt-get update && apt-get install -y libgomp1 && rm -rf /var/lib/apt/lists/*
 
-COPY --from=builder /llama.cpp/build/bin/llama-server /usr/local/bin/llama-server
-COPY --from=builder /llama.cpp/build/bin/*.so* /usr/local/lib/
-RUN ldconfig
+COPY --from=builder /llama.cpp/build/bin/ /app/
+ENV LD_LIBRARY_PATH=/app
 
 EXPOSE 8000
-ENTRYPOINT ["/usr/local/bin/llama-server"]
+ENTRYPOINT ["/app/llama-server"]
