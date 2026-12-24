@@ -721,7 +721,7 @@ Then `terraform apply` (attaches the GPU with OVMF + romfile) and `ansible-playb
 ssh ubuntu@192.168.0.50 nvidia-smi
 # Expected: RTX 6000 Ada Generation listed
 
-# Once vLLM is running, verify the API is up
+# Once llama.cpp is running, verify the API is up
 curl -s http://192.168.0.50:8000/v1/models | jq '.data[].id'
 # Expected: "default"
 ```

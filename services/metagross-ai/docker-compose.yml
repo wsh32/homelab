@@ -1,31 +1,29 @@
 services:
-  # OpenAI-compatible LLM inference server.
-  # Models are downloaded to /var/lib/vllm/models on first start (re-pullable on rebuild).
-  # API endpoint: http://192.168.0.50:8000/v1  (chat/completions, completions, models)
+  # OpenAI-compatible LLM inference server (llama.cpp).
+  # API: http://192.168.0.50:8000/v1  (chat/completions, completions, models)
+  # Models live at /var/lib/llama/models on the host NVMe (re-downloadable on rebuild).
   #
-  # To change the model, set VLLM_MODEL in .env or update the command below, then
-  # docker compose up -d --force-recreate.
-  vllm:
-    image: vllm/vllm-openai:latest
-    container_name: vllm
+  # To switch models at runtime: vllm-switch <path-to-shard1.gguf>
+  llama:
+    image: ghcr.io/ggerganov/llama.cpp:server-cuda
+    container_name: llama
     restart: unless-stopped
     runtime: nvidia
     ipc: host
     ports:
       - "8000:8000"
     volumes:
-      - /var/lib/vllm/models:/root/.cache/huggingface
+      - /var/lib/llama/models:/models
     environment:
       NVIDIA_VISIBLE_DEVICES: all
-      # Set HF_TOKEN in .env if the model requires a HuggingFace access token
-      HUGGING_FACE_HUB_TOKEN: ${HF_TOKEN:-}
-    # Qwen2.5-72B-Instruct-AWQ: ~37GB VRAM, fits in the RTX 6000 Ada's 48GB.
-    # No HF token required. Swap VLLM_MODEL in .env to change models.
     command: >-
-      --model ${VLLM_MODEL:-Qwen/Qwen2.5-72B-Instruct-AWQ}
-      --gpu-memory-utilization 0.90
-      --max-model-len 32768
-      --served-model-name default
+      --model ${LLAMA_MODEL_PATH}
+      -ngl 99
+      --parallel 4
+      --ctx-size 32768
+      --port 8000
+      --host 0.0.0.0
+      --alias default
     ulimits:
       memlock:
         soft: -1

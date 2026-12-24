@@ -51,7 +51,7 @@ IP ranges: physical nodes `.4–.19` (`.7` = alakazam-deploy), diglett-dns VM sp
 | diglett-haos VM | diglett-haos | 192.168.0.22 | Static (Terraform) -- Home Assistant OS |
 | machamp-media VM | machamp-media | 192.168.0.30 | Static (Terraform) |
 | machamp-dev VM | machamp-dev | 192.168.0.31 | Static (Terraform) |
-| metagross-ai VM | metagross-ai | 192.168.0.50 | Static (Terraform) -- Ollama LLM host (RTX 6000 Ada) |
+| metagross-ai VM | metagross-ai | 192.168.0.50 | Static (Terraform) -- LLM inference host (RTX 6000 Ada) |
 
 ---
 
@@ -214,7 +214,7 @@ services that depend on those external keys.
 | Proxmox host | 4GB | -- | OS overhead |
 | machamp-media | 32GB | 8 | All Docker Compose services; GPU passthrough (Quadro P2200) for Jellyfin |
 | machamp-dev | 16GB | 6 | Development workstation |
-| metagross-ai | 64GB | 16 | Ollama LLM host; GPU passthrough (RTX 6000 Ada). RAM pinned (no ballooning under passthrough) |
+| metagross-ai | 64GB | 16 | LLM inference host; GPU passthrough (RTX 6000 Ada). RAM pinned (no ballooning under passthrough) |
 | Headroom | 12GB | -- | Future VMs / workloads |
 
 ### Services node (planned -- 128GB RAM, Ryzen 7 3700x 8c/16t)
@@ -312,11 +312,11 @@ Authentik provides OIDC SSO for internal services; configure OIDC clients post-d
 **metagross-ai** (`192.168.0.50`):
 
 Dedicated LLM inference backend. Agentic frontends (Open WebUI, bots, etc.) run on a
-separate VM and talk to Ollama over the LAN at `http://192.168.0.50:11434`.
+separate VM and reach the llama.cpp server at `http://192.168.0.50:8000/v1`.
 
 | Service | Notes |
 |---------|-------|
-| vLLM | OpenAI-compatible LLM inference server; RTX 6000 Ada passthrough. Models cached at `/var/lib/vllm/models` on local NVMe (re-pullable on rebuild). API at `:8000/v1` |
+| llama.cpp | OpenAI-compatible LLM inference server; RTX 6000 Ada passthrough. Models at `/var/lib/llama/models` on local NVMe. API at `:8000/v1` |
 
 GPU passthrough uses the `rtx-6000-ada` Proxmox hardware mapping. Unlike the Pascal
 P2200 on machamp-media, the Ada GPU supports GSP firmware in passthrough, so

@@ -1,31 +1,47 @@
 ---
-# Configure metagross-ai: NVIDIA drivers (via gpu.yml import) and the vLLM
-# inference server compose stack.
+# Configure metagross-ai: NVIDIA drivers (via gpu.yml import) and the
+# llama.cpp inference server compose stack.
 # Run after base.yml (Docker must be installed first).
 #
 # Usage (open models):
 #   ansible-playbook ansible/ai.yml
 #
-# Usage (gated models like Llama 3.x):
+# Usage (gated models):
 #   ansible-playbook ansible/ai.yml -e hf_token=hf_xxxx
 #
 # To switch the active model at runtime (no redeploy needed):
 #   ssh ubuntu@metagross-ai
-#   vllm-switch Qwen/Qwen2.5-32B-Instruct-AWQ
+#   llama-switch /models/<path-to-shard1.gguf>
 
 - import_playbook: gpu.yml
 
-- name: Configure metagross-ai (vLLM inference stack)
+- name: Configure metagross-ai (llama.cpp inference stack)
   hosts: metagross-ai
   gather_facts: true
 
   tasks:
 
-    - name: Create vLLM model cache directory
+    - name: Create llama model directory
       ansible.builtin.file:
-        path: /var/lib/vllm/models
+        path: /var/lib/llama/models
         state: directory
         mode: "0755"
+      become: true
+
+    - name: Install huggingface_hub CLI
+      ansible.builtin.pip:
+        name: "huggingface_hub[cli]"
+        state: present
+      become: true
+
+    - name: Download llama models
+      ansible.builtin.command: >-
+        huggingface-cli download {{ item.repo }}
+        --include "{{ item.include }}"
+        --local-dir /var/lib/llama/models/{{ item.repo | replace('/', '--') }}
+      environment:
+        HF_TOKEN: "{{ hf_token | default('') }}"
+      loop: "{{ llama_models }}"
       become: true
 
     - name: Ensure homelab services directory exists on VM
@@ -46,14 +62,14 @@
         rsync_opts:
           - "--chown={{ ansible_user }}:{{ ansible_user }}"
 
-    - name: Install vllm-switch to /usr/local/bin
+    - name: Install llama-switch to /usr/local/bin
       ansible.builtin.copy:
-        src: "{{ playbook_dir }}/../services/metagross-ai/vllm-switch"
-        dest: /usr/local/bin/vllm-switch
+        src: "{{ playbook_dir }}/../services/metagross-ai/llama-switch"
+        dest: /usr/local/bin/llama-switch
         mode: "0755"
       become: true
 
-    - name: Write vLLM env file (first deploy only -- not overwritten by replays)
+    - name: Write llama env file (first deploy only -- not overwritten by replays)
       ansible.builtin.copy:
         dest: /home/{{ ansible_user }}/homelab/services/metagross-ai/.env
         owner: "{{ ansible_user }}"
@@ -61,23 +77,8 @@
         mode: "0600"
         force: false
         content: |
-          VLLM_MODEL={{ vllm_default_model }}
+          LLAMA_MODEL_PATH={{ llama_default_model }}
           HF_TOKEN={{ hf_token | default('') }}
-      become: true
-
-    - name: Pre-download vLLM models
-      community.docker.docker_container:
-        name: "vllm-download-{{ item | replace('/', '--') }}"
-        image: vllm/vllm-openai:latest
-        command: huggingface-cli download {{ item }}
-        volumes:
-          - /var/lib/vllm/models:/root/.cache/huggingface
-        env:
-          HUGGING_FACE_HUB_TOKEN: "{{ hf_token | default('') }}"
-        detach: false
-        cleanup: true
-        timeout: 7200
-      loop: "{{ vllm_models }}"
       become: true
 
     - name: Start metagross-ai compose stack
