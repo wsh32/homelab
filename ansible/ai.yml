@@ -1,18 +1,31 @@
 ---
-# Configure metagross-ai: NVIDIA drivers (via gpu.yml import) and the Ollama
+# Configure metagross-ai: NVIDIA drivers (via gpu.yml import) and the vLLM
 # inference server compose stack.
 # Run after base.yml (Docker must be installed first).
 #
-# Usage:
+# Usage (models with no HF token required):
 #   ansible-playbook ansible/ai.yml
+#
+# Usage (gated models like Llama 3.x):
+#   ansible-playbook ansible/ai.yml -e hf_token=hf_xxxx
 
 # NVIDIA drivers first -- installs drivers and reboots if needed so Docker
 # picks up the nvidia runtime on a clean kernel load.
 - import_playbook: gpu.yml
 
-- name: Configure metagross-ai (Ollama inference stack)
+- name: Configure metagross-ai (vLLM inference stack)
   hosts: metagross-ai
   gather_facts: true
+
+  vars:
+    _net: "{{ lookup('file', playbook_dir + '/../network.yml') | from_yaml }}"
+    _vllm: >-
+      {{ _net.locations.values()
+         | map(attribute='nodes') | map('default', {})
+         | map('dict2items') | flatten
+         | selectattr('key', 'equalto', inventory_hostname)
+         | map(attribute='value') | first | default({})
+         | json_query('vllm') }}
 
   tasks:
 
@@ -40,6 +53,32 @@
         recursive: true
         rsync_opts:
           - "--chown={{ ansible_user }}:{{ ansible_user }}"
+
+    - name: Write vLLM env file
+      ansible.builtin.copy:
+        dest: /home/{{ ansible_user }}/homelab/services/metagross-ai/.env
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+        mode: "0600"
+        content: |
+          VLLM_MODEL={{ _vllm.active_model }}
+          HF_TOKEN={{ hf_token | default('') }}
+      become: true
+
+    - name: Pre-download vLLM models
+      community.docker.docker_container:
+        name: "vllm-download-{{ item | replace('/', '--') }}"
+        image: vllm/vllm-openai:latest
+        command: huggingface-cli download {{ item }}
+        volumes:
+          - /var/lib/vllm/models:/root/.cache/huggingface
+        env:
+          HUGGING_FACE_HUB_TOKEN: "{{ hf_token | default('') }}"
+        detach: false
+        cleanup: true
+        timeout: 7200
+      loop: "{{ _vllm.models }}"
+      become: true
 
     - name: Start metagross-ai compose stack
       community.docker.docker_compose_v2:

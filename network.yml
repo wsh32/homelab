@@ -189,6 +189,10 @@ locations:
               devices: [rtx-6000-ada]  # references pci_mappings id on parent node
               # RTX 6000 Ada (Ada Lovelace) supports GSP firmware in passthrough --
               # do NOT set nvidia_disable_gsp_firmware (that flag is Pascal-only).
+            vllm:
+              active_model: Qwen/Qwen2.5-72B-Instruct-AWQ
+              models:
+                - Qwen/Qwen2.5-72B-Instruct-AWQ
             services:
               - name: vllm
                 port: 8000
