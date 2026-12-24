@@ -33,6 +33,7 @@
       - cron
       - avahi-daemon
       - python3-pip
+      - python3-venv
     state: present
     update_cache: true
     lock_timeout: 300
