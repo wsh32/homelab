@@ -1,11 +1,11 @@
 services:
-  # OpenAI-compatible LLM inference server (llama.cpp).
+  # OpenAI-compatible LLM inference server (llama.cpp, built from source with CUDA).
   # API: http://192.168.0.50:8000/v1  (chat/completions, completions, models)
   # Models live at /var/lib/llama/models on the host NVMe (re-downloadable on rebuild).
   #
-  # To switch models at runtime: vllm-switch <path-to-shard1.gguf>
+  # To switch models at runtime: llama-switch <path-to-shard1.gguf>
   llama:
-    image: ghcr.io/ggerganov/llama.cpp:server-cuda
+    build: .
     container_name: llama
     restart: unless-stopped
     runtime: nvidia

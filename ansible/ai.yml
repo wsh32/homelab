@@ -93,9 +93,9 @@
           HF_TOKEN={{ hf_token | default('') }}
       become: true
 
-    - name: Start metagross-ai compose stack
+    - name: Build and start metagross-ai compose stack
       community.docker.docker_compose_v2:
         project_src: /home/{{ ansible_user }}/homelab/services/metagross-ai
         state: present
-        pull: missing
+        build: always
       become: true
