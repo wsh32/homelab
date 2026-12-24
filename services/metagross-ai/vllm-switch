@@ -1,0 +1,39 @@
+#!/bin/bash
+# Switch the active vLLM model and restart the container.
+# The new model must already be cached; use vllm-pull to download first.
+#
+# Usage:
+#   vllm-switch <model>
+#   vllm-switch Qwen/Qwen2.5-32B-Instruct-AWQ
+set -euo pipefail
+
+COMPOSE_DIR="$(dirname "$(readlink -f "$0")")"
+COMPOSE_DIR="/home/ubuntu/homelab/services/metagross-ai"
+ENV_FILE="$COMPOSE_DIR/.env"
+MODEL="${1:-}"
+
+if [[ -z "$MODEL" ]]; then
+  echo "Usage: vllm-switch <model>"
+  echo ""
+  echo "Cached models:"
+  ls /var/lib/vllm/models/hub/ 2>/dev/null \
+    | grep '^models--' \
+    | sed 's/^models--//; s/--/\//' \
+    || echo "  (none yet)"
+  exit 1
+fi
+
+CURRENT=$(grep '^VLLM_MODEL=' "$ENV_FILE" 2>/dev/null | cut -d= -f2- || echo "(unset)")
+if [[ "$CURRENT" == "$MODEL" ]]; then
+  echo "Already running $MODEL -- nothing to do."
+  exit 0
+fi
+
+echo "Switching $CURRENT → $MODEL"
+sed -i "s|^VLLM_MODEL=.*|VLLM_MODEL=$MODEL|" "$ENV_FILE"
+
+cd "$COMPOSE_DIR"
+docker compose up -d --force-recreate vllm
+
+echo "Restarting with $MODEL. Follow startup with:"
+echo "  docker logs -f vllm"

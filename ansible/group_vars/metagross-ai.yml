@@ -1,10 +1,15 @@
 ---
 # vLLM inference server configuration for metagross-ai.
-# active_model: loaded at container start (restart required to change).
-# models: pre-downloaded to /var/lib/vllm/models by ansible/ai.yml.
-#   Add a model here and re-run the playbook to cache it without
-#   restarting vLLM.
+#
+# vllm_models: pre-downloaded to /var/lib/vllm/models by ansible/ai.yml.
+#   Add a model here and re-run the playbook to cache it without touching
+#   the running vLLM instance.
+#
+# vllm_default_model: written to .env only on first deploy (force: false).
+#   After first deploy, switch the active model at runtime with:
+#     vllm-switch <model>   (on the metagross-ai VM)
+#
 # hf_token: pass via -e hf_token=hf_xxx for gated models (Llama 3.x etc.)
-vllm_active_model: Qwen/Qwen2.5-72B-Instruct-AWQ
+vllm_default_model: Qwen/Qwen2.5-72B-Instruct-AWQ
 vllm_models:
   - Qwen/Qwen2.5-72B-Instruct-AWQ
