@@ -43,6 +43,7 @@
         name: "huggingface_hub[cli]"
         state: present
         virtualenv: /opt/hf-venv
+        virtualenv_command: python3 -m venv
       become: true
 
     - name: Download llama models
