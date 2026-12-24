@@ -7,7 +7,9 @@ RUN apt-get update && apt-get install -y \
 RUN git clone --depth 1 https://github.com/ggerganov/llama.cpp /llama.cpp
 
 WORKDIR /llama.cpp
-RUN cmake -B build \
+# libcuda.so is a runtime library not present in devel images; use the stub for linking
+RUN LIBRARY_PATH=/usr/local/cuda/lib64/stubs:${LIBRARY_PATH} \
+    cmake -B build \
     -DGGML_CUDA=ON \
     -DCMAKE_BUILD_TYPE=Release \
     && cmake --build build --config Release --target llama-server -j$(nproc)
