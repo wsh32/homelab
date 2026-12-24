@@ -15,6 +15,7 @@ RUN ln -sf /usr/local/cuda/lib64/stubs/libcuda.so /usr/local/cuda/lib64/stubs/li
 RUN cmake -B build \
     -DGGML_CUDA=ON \
     -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_EXE_LINKER_FLAGS="-Wl,--allow-shlib-undefined" \
     && cmake --build build --config Release --target llama-server -j$(nproc)
 
 FROM nvidia/cuda:12.6.3-cudnn-runtime-ubuntu24.04
