@@ -32,17 +32,22 @@
         mode: "0755"
       become: true
 
-    - name: Install huggingface_hub CLI
+    - name: Create huggingface_hub venv
+      ansible.builtin.command: python3 -m venv /opt/hf-venv
+      args:
+        creates: /opt/hf-venv
+      become: true
+
+    - name: Install huggingface_hub CLI into venv
       ansible.builtin.pip:
         name: "huggingface_hub[cli]"
         state: present
-        executable: pip3
-        extra_args: "--break-system-packages"
+        virtualenv: /opt/hf-venv
       become: true
 
     - name: Download llama models
       ansible.builtin.command: >-
-        huggingface-cli download {{ item.repo }}
+        /opt/hf-venv/bin/huggingface-cli download {{ item.repo }}
         --include "{{ item.include }}"
         --local-dir /var/lib/llama/models/{{ item.repo | replace('/', '--') }}
       environment:
