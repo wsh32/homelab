@@ -15,9 +15,9 @@ llama_models:
   # 35B MoE uncensored -- default; good quality, 48K context comfortable
   - repo: AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF
     include: "AD-IQ4_XS*"
-  # 14B dense -- switch to this for very large context (250K+ tokens)
-  - repo: bartowski/Qwen3-14B-GGUF
-    include: "Qwen3-14B-IQ4_XS.gguf"
+  # 14B abliterated -- switch to this for very large context (250K+ tokens)
+  - repo: bartowski/huihui-ai_Qwen3-14B-abliterated-GGUF
+    include: "huihui-ai_Qwen3-14B-abliterated-IQ4_XS.gguf"
 
 # Default loaded at first deploy. Switch at runtime: llama-switch <path>
 llama_default_model: /models/AtomicChat--Qwen4-35B-A3B-Uncensored-GGUF/Qwen4-35B-A3B-Uncensored-AD-IQ4_XS-00001-of-00002.gguf
