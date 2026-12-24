@@ -13,6 +13,6 @@
 # hf_token: pass via -e hf_token=hf_xxx for gated models.
 llama_models:
   - repo: AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF
-    include: "AD-Q4_K_M*"
+    include: "AD-IQ4_XS*"
 
-llama_default_model: /models/AtomicChat--Qwen4-35B-A3B-Uncensored-GGUF/Qwen4-35B-A3B-Uncensored-AD-Q4_K_M-00001-of-00002.gguf
+llama_default_model: /models/AtomicChat--Qwen4-35B-A3B-Uncensored-GGUF/Qwen4-35B-A3B-Uncensored-AD-IQ4_XS-00001-of-00002.gguf
