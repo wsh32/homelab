@@ -7,11 +7,14 @@ RUN apt-get update && apt-get install -y \
 RUN git clone --depth 1 https://github.com/ggerganov/llama.cpp /llama.cpp
 
 WORKDIR /llama.cpp
-# libcuda.so is a runtime library not present in devel images; use the stub for linking
-RUN LIBRARY_PATH=/usr/local/cuda/lib64/stubs:${LIBRARY_PATH} \
-    cmake -B build \
+# libcuda.so is a runtime library not present in devel images; use the stubs for linking.
+# Create the versioned symlink the linker expects, and pass stubs as explicit linker flags.
+RUN ln -sf /usr/local/cuda/lib64/stubs/libcuda.so /usr/local/cuda/lib64/stubs/libcuda.so.1
+RUN cmake -B build \
     -DGGML_CUDA=ON \
     -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_SHARED_LINKER_FLAGS="-L/usr/local/cuda/lib64/stubs" \
+    -DCMAKE_EXE_LINKER_FLAGS="-L/usr/local/cuda/lib64/stubs" \
     && cmake --build build --config Release --target llama-server -j$(nproc)
 
 FROM nvidia/cuda:12.6.3-cudnn-runtime-ubuntu24.04
