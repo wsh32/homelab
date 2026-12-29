@@ -11,7 +11,7 @@
 
 - name: Install NVIDIA driver
   ansible.builtin.apt:
-    name: nvidia-driver-550-server
+    name: nvidia-driver-620
     state: present
   become: true
   notify: Reboot for NVIDIA driver
