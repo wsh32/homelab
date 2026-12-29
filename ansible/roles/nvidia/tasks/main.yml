@@ -67,7 +67,7 @@
 
 - name: Install NVIDIA driver from .run installer (no-opengl, DKMS-managed)
   ansible.builtin.command:
-    cmd: "/tmp/NVIDIA-Linux-x86_64-{{ nvidia_driver_version }}.run --no-opengl-files --no-drm --dkms --silent --tmpdir=/tmp"
+    cmd: "/tmp/NVIDIA-Linux-x86_64-{{ nvidia_driver_version }}.run --no-opengl-files --no-drm --kernel-module-type=proprietary --dkms --silent --tmpdir=/tmp"
   become: true
   when:
     - nvidia_disable_gsp_firmware | default(false)
