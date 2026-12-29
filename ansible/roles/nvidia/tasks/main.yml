@@ -24,11 +24,25 @@
     state: absent
   become: true
 
-- name: Force-remove any broken NVIDIA packages stuck in failed-configure state
+- name: Remove graphics-drivers PPA (driver 620 is in Ubuntu restricted)
+  ansible.builtin.apt_repository:
+    repo: ppa:graphics-drivers/ppa
+    state: absent
+    update_cache: true
+  become: true
+
+- name: Force-remove any NVIDIA packages stuck in broken dpkg state
   ansible.builtin.shell: |
-    broken=$(dpkg -l | awk '/^[^i]F/{print $2}' | grep nvidia || true)
-    if [ -n "$broken" ]; then
-      dpkg --purge --force-all $broken
+    # Packages in iF (failed-config), iU (trigger-awaited), or similar broken states
+    broken=$(dpkg -l 2>/dev/null | awk '$1 ~ /^(iF|iU|iW|ih|iHF|uF)/ && /nvidia/{print $2}' || true)
+    # Also force-remove known problematic 565 packages that block apt
+    for pkg in nvidia-dkms-565-open nvidia-headless-565-open; do
+      state=$(dpkg -l "$pkg" 2>/dev/null | awk 'NR==5{print $1}')
+      [ "$state" != "ii" ] && broken="$broken $pkg"
+    done
+    broken=$(echo "$broken" | tr ' ' '\n' | sort -u | tr '\n' ' ')
+    if [ -n "$(echo $broken | tr -d ' ')" ]; then
+      dpkg --purge --force-all $broken 2>/dev/null || true
     fi
   become: true
   changed_when: false
