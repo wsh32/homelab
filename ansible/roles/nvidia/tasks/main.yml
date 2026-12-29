@@ -11,7 +11,7 @@
 
 - name: Install NVIDIA driver
   ansible.builtin.apt:
-    name: nvidia-driver-620
+    name: nvidia-driver-620-server
     state: present
   become: true
   notify: Reboot for NVIDIA driver
@@ -45,13 +45,13 @@
   become: true
   register: daemon_json_raw
 
-- name: Disable GSP firmware for Pascal GPU passthrough
+- name: Disable GSP firmware for GPU passthrough
   ansible.builtin.copy:
     dest: /etc/modprobe.d/nvidia-passthrough.conf
-    # Pascal (GP10x) doesn't support GSP firmware in passthrough -- driver default
-    # of 18 causes NVML to report "No devices found" even though the kernel module
-    # loads. Not needed for Ampere/Ada GPUs; set nvidia_disable_gsp_firmware: true
-    # in network.yml per VM.
+    # Required for Ada/Ampere (and Pascal) GPUs in VFIO passthrough when using the
+    # proprietary driver. The open kernel module requires GSP but cannot DMA the
+    # firmware through the IOMMU to the GPU in a VFIO domain -- use the proprietary
+    # driver (nvidia-driver-620-server) + this flag to run CPU-based RM instead.
     content: "options nvidia NVreg_EnableGpuFirmware=0\n"
     mode: "0644"
   become: true
