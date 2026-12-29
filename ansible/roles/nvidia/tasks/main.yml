@@ -68,7 +68,11 @@
       - nvidia-kernel-source-550-open
       - nvidia-kernel-common-550
       - nvidia-driver-570
+      - nvidia-driver-570-server
       - nvidia-driver-580
+      - nvidia-driver-580-server
+      - nvidia-driver-595
+      - nvidia-driver-595-server
       - nvidia-driver-620
       - nvidia-driver-620-open
       - nvidia-driver-620-server
