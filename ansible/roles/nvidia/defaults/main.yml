@@ -1,4 +1,8 @@
 ---
 # Driver version installed from NVIDIA's .run file when nvidia_disable_gsp_firmware is true.
-# Keep in sync with proxmox-vfio/defaults/main.yml (nvidia_host_driver_version).
-nvidia_driver_version: "620.73.04"
+# Must be a 525.x release: 525.x uses the proprietary kernel module by default for all
+# GPUs (including Ada/Ampere), which respects NVreg_EnableGpuFirmware=0 for VFIO
+# passthrough. Driver 530+ defaults to the open module for Ada, which ignores that flag.
+# NOTE: intentionally different from proxmox-vfio/defaults/main.yml (host uses 620.x for
+# the hookscript; guest uses 525.x for compute-only passthrough without GSP).
+nvidia_driver_version: "525.147.05"
