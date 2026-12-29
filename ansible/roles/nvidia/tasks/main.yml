@@ -17,9 +17,22 @@
 
 - name: Purge apt-managed NVIDIA driver (conflicts with .run installer)
   ansible.builtin.apt:
-    name: "nvidia-driver-*"
+    name: "nvidia-driver-*,nova-core,nvidia-open*"
     state: absent
     purge: true
+  become: true
+  when:
+    - nvidia_disable_gsp_firmware | default(false)
+    - "'installed' not in (_nvidia_dkms_status.stdout | default(''))"
+
+- name: Blacklist nouveau and nova_core before .run install
+  ansible.builtin.copy:
+    dest: /etc/modprobe.d/blacklist-nvidia-opensource.conf
+    content: |
+      blacklist nouveau
+      blacklist nova_core
+      options nouveau modeset=0
+    mode: "0644"
   become: true
   when:
     - nvidia_disable_gsp_firmware | default(false)
@@ -37,7 +50,7 @@
 
 - name: Install NVIDIA driver from .run installer (no-opengl, DKMS-managed)
   ansible.builtin.command:
-    cmd: "/tmp/NVIDIA-Linux-x86_64-{{ nvidia_driver_version }}.run --no-opengl-files --dkms --silent --tmpdir=/tmp"
+    cmd: "/tmp/NVIDIA-Linux-x86_64-{{ nvidia_driver_version }}.run --no-opengl-files --dkms --silent --no-load --tmpdir=/tmp"
   become: true
   when:
     - nvidia_disable_gsp_firmware | default(false)
