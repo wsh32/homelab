@@ -71,15 +71,16 @@
       - nvidia-driver-580
       - nvidia-driver-620
       - nvidia-driver-620-open
+      - nvidia-driver-620-server
     state: absent
     purge: true
     autoremove: true
   become: true
 
-- name: Install NVIDIA proprietary driver 620-server (GSP disabled)
+- name: Install NVIDIA proprietary driver 550-server (GSP disabled via CPU RM)
   ansible.builtin.apt:
     name:
-      - nvidia-driver-620-server
+      - nvidia-driver-550-server
     state: present
     update_cache: true
   become: true
