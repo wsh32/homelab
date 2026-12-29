@@ -1,0 +1,113 @@
+---
+# Installs every entry of jellyfin_plugins (ansible/vars/jellyfin_plugins.yml)
+# into plugins/<name>_<version>, removes other versions of those plugins and
+# restarts Jellyfin once if anything changed. Unlisted plugins are left alone.
+
+- name: Validate Jellyfin plugin list
+  ansible.builtin.assert:
+    that:
+      - jellyfin_plugins | selectattr('name', 'defined') | list | length == jellyfin_plugins | length
+      - jellyfin_plugins | selectattr('version', 'defined') | list | length == jellyfin_plugins | length
+      - jellyfin_plugins | selectattr('url', 'defined') | list | length == jellyfin_plugins | length
+      - jellyfin_plugins | map(attribute='name') | unique | list | length == jellyfin_plugins | length
+    fail_msg: Each jellyfin_plugins entry needs a unique name, a version and a url.
+    quiet: true
+
+- name: Find installed Jellyfin plugin DLLs
+  ansible.builtin.find:
+    paths: "{{ jellyfin_plugins_dir }}/{{ item.name }}_{{ item.version }}"
+    patterns: "*.dll"
+    recurse: true
+  loop: "{{ jellyfin_plugins }}"
+  loop_control:
+    label: "{{ item.name }} {{ item.version }}"
+  register: _jf_plugin_dlls
+  become: true
+
+- name: Set missing Jellyfin plugins
+  ansible.builtin.set_fact:
+    _jf_plugins_missing: >-
+      {{ _jf_plugin_dlls.results | selectattr('matched', 'equalto', 0)
+         | map(attribute='item') | list }}
+
+# Every download happens before any removal, so a bad URL leaves the installed
+# versions in place.
+- name: Download Jellyfin plugin zips
+  ansible.builtin.get_url:
+    url: "{{ item.url }}"
+    dest: "/tmp/jellyfin-plugin-{{ item.name }}_{{ item.version }}.zip"
+    mode: "0644"
+    force: true
+  loop: "{{ _jf_plugins_missing }}"
+  loop_control:
+    label: "{{ item.name }} {{ item.version }}"
+
+# Jellyfin keeps every <name>_<version> directory it finds. A leftover version
+# built for an older Jellyfin ABI fails to load alongside the pinned one.
+- name: Find other versions of listed Jellyfin plugins
+  ansible.builtin.find:
+    paths: "{{ jellyfin_plugins_dir }}"
+    patterns: "^{{ item.name | regex_escape }}_[0-9]+(\\.[0-9]+)*$"
+    use_regex: true
+    excludes: "^{{ (item.name ~ '_' ~ item.version) | regex_escape }}$"
+    file_type: directory
+  loop: "{{ jellyfin_plugins }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: _jf_plugin_other_versions
+  become: true
+
+- name: Remove other versions of listed Jellyfin plugins
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ _jf_plugin_other_versions.results | map(attribute='files') | flatten }}"
+  loop_control:
+    label: "{{ item.path }}"
+  register: _jf_plugins_removed
+  become: true
+
+- name: Create Jellyfin plugin directories
+  ansible.builtin.file:
+    path: "{{ jellyfin_plugins_dir }}/{{ item.name }}_{{ item.version }}"
+    state: directory
+    mode: "0755"
+  loop: "{{ _jf_plugins_missing }}"
+  loop_control:
+    label: "{{ item.name }} {{ item.version }}"
+  become: true
+
+- name: Extract Jellyfin plugins
+  ansible.builtin.unarchive:
+    src: "/tmp/jellyfin-plugin-{{ item.name }}_{{ item.version }}.zip"
+    dest: "{{ jellyfin_plugins_dir }}/{{ item.name }}_{{ item.version }}"
+    remote_src: true
+  loop: "{{ _jf_plugins_missing }}"
+  loop_control:
+    label: "{{ item.name }} {{ item.version }}"
+  become: true
+
+- name: Remove Jellyfin plugin zips
+  ansible.builtin.file:
+    path: "/tmp/jellyfin-plugin-{{ item.name }}_{{ item.version }}.zip"
+    state: absent
+  loop: "{{ _jf_plugins_missing }}"
+  loop_control:
+    label: "{{ item.name }} {{ item.version }}"
+
+- name: Restart Jellyfin to apply plugin changes
+  when: _jf_plugins_missing | length > 0 or _jf_plugins_removed is changed
+  block:
+    - name: Restart Jellyfin
+      ansible.builtin.command: docker restart jellyfin
+      become: true
+      changed_when: true
+
+    - name: Wait for Jellyfin after plugin restart
+      ansible.builtin.uri:
+        url: "{{ jellyfin_url }}/health"
+        status_code: 200
+      register: _jf_plugin_health
+      until: _jf_plugin_health.status == 200
+      retries: 40
+      delay: 5
