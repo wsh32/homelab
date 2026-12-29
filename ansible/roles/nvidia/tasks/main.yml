@@ -24,30 +24,32 @@
     state: absent
   become: true
 
-- name: Purge conflicting NVIDIA server driver packages
+- name: Purge conflicting NVIDIA driver packages
   ansible.builtin.apt:
     name:
+      - nvidia-headless-565-open
+      - nvidia-headless-no-dkms-565-open
+      - nvidia-firmware-565-565.77
+      - nvidia-kernel-common-565
+      - nvidia-utils-565
+      - nvidia-dkms-550
+      - nvidia-dkms-550-open
+      - nvidia-kernel-source-550
+      - nvidia-kernel-source-550-open
+      - nvidia-kernel-common-550
       - nvidia-driver-570
       - nvidia-driver-580
-      - nvidia-driver-620
     state: absent
     purge: true
     autoremove: true
   become: true
 
-- name: Add NVIDIA driver PPA
-  ansible.builtin.apt_repository:
-    repo: ppa:graphics-drivers/ppa
-    state: present
-    update_cache: true
-  become: true
-
-- name: Install NVIDIA open kernel module with Ada firmware
+- name: Install NVIDIA open driver 620 with Ada firmware
   ansible.builtin.apt:
     name:
-      - nvidia-headless-565-open
-      - nvidia-firmware-565-565.77
+      - nvidia-driver-620
     state: present
+    update_cache: true
   become: true
   notify: Reboot for NVIDIA driver
 
