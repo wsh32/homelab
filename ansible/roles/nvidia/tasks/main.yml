@@ -38,6 +38,10 @@
     for pkg in $pkgs; do
       echo "$pkg purge"
     done | dpkg --set-selections
+    # Remove any cached .deb files that apt might use to reinstall before purging
+    rm -f /var/cache/apt/archives/nvidia-dkms-565-open*.deb
+    rm -f /var/cache/apt/archives/nvidia-headless-565-open*.deb
+    rm -f /var/cache/apt/archives/nvidia-headless-no-dkms-565-open*.deb
     # Force-remove any that are still present in dpkg database
     to_remove=""
     for pkg in $pkgs; do
@@ -52,16 +56,6 @@
 - name: Purge conflicting NVIDIA driver packages
   ansible.builtin.apt:
     name:
-      - nvidia-dkms-565-open
-      - nvidia-headless-565-open
-      - nvidia-headless-no-dkms-565-open
-      - nvidia-firmware-565-565.77
-      - nvidia-kernel-common-565
-      - nvidia-kernel-source-565-open
-      - nvidia-utils-565
-      - libnvidia-compute-565
-      - libnvidia-cfg1-565
-      - nvidia-compute-utils-565
       - nvidia-dkms-550
       - nvidia-dkms-550-open
       - nvidia-kernel-source-550
