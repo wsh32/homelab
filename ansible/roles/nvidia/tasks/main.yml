@@ -45,7 +45,7 @@
 - name: Install NVIDIA open kernel module with Ada firmware
   ansible.builtin.apt:
     name:
-      - nvidia-headless-no-dkms-565-open
+      - nvidia-headless-565-open
       - nvidia-firmware-565-565.77
     state: present
   become: true
