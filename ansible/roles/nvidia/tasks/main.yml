@@ -12,12 +12,22 @@
   become: true
   changed_when: false
 
-- name: Remove GSP-disable modprobe config
+- name: Manage GSP firmware modprobe config
+  ansible.builtin.copy:
+    dest: /etc/modprobe.d/nvidia-passthrough.conf
+    content: "options nvidia NVreg_EnableGpuFirmware=0\n"
+    mode: "0644"
+  become: true
+  notify: Update initramfs
+  when: nvidia_disable_gsp_firmware | bool
+
+- name: Remove GSP firmware modprobe config when GSP is enabled
   ansible.builtin.file:
     path: /etc/modprobe.d/nvidia-passthrough.conf
     state: absent
   become: true
   notify: Update initramfs
+  when: not (nvidia_disable_gsp_firmware | bool)
 
 - name: Remove nouveau/nova_core blacklist from prior installs
   ansible.builtin.file:
@@ -59,12 +69,24 @@
       - nvidia-kernel-common-550
       - nvidia-driver-570
       - nvidia-driver-580
+      - nvidia-driver-620
+      - nvidia-driver-620-open
     state: absent
     purge: true
     autoremove: true
   become: true
 
-- name: Install NVIDIA open driver 620 with Ada firmware
+- name: Install NVIDIA proprietary driver 620-server (GSP disabled)
+  ansible.builtin.apt:
+    name:
+      - nvidia-driver-620-server
+    state: present
+    update_cache: true
+  become: true
+  notify: Reboot for NVIDIA driver
+  when: nvidia_disable_gsp_firmware | bool
+
+- name: Install NVIDIA open driver 620
   ansible.builtin.apt:
     name:
       - nvidia-driver-620
@@ -72,6 +94,7 @@
     update_cache: true
   become: true
   notify: Reboot for NVIDIA driver
+  when: not (nvidia_disable_gsp_firmware | bool)
 
 - name: Add NVIDIA container toolkit GPG key
   ansible.builtin.shell:
