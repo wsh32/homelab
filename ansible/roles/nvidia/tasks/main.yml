@@ -27,7 +27,7 @@
 
 - name: Remove graphics-drivers PPA (driver 620 is in Ubuntu restricted)
   ansible.builtin.apt_repository:
-    repo: ppa:graphics-drivers/ppa
+    repo: "ppa:graphics-drivers/ppa"
     state: absent
     update_cache: true
   become: true
