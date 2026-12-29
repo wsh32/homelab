@@ -39,7 +39,7 @@
       dpkg -s "$pkg" >/dev/null 2>&1 && to_remove="$to_remove $pkg"
     done
     if [ -n "$to_remove" ]; then
-      dpkg --purge --force-all $to_remove 2>/dev/null || true
+      dpkg --purge --force-all $to_remove
     fi
   become: true
   changed_when: false
@@ -47,11 +47,16 @@
 - name: Purge conflicting NVIDIA driver packages
   ansible.builtin.apt:
     name:
+      - nvidia-dkms-565-open
       - nvidia-headless-565-open
       - nvidia-headless-no-dkms-565-open
       - nvidia-firmware-565-565.77
       - nvidia-kernel-common-565
+      - nvidia-kernel-source-565-open
       - nvidia-utils-565
+      - libnvidia-compute-565
+      - libnvidia-cfg1-565
+      - nvidia-compute-utils-565
       - nvidia-dkms-550
       - nvidia-dkms-550-open
       - nvidia-kernel-source-550
