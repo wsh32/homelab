@@ -7,7 +7,7 @@
 # NVreg_EnableGpuFirmware=0 takes effect. Ubuntu 24.04's apt packages install
 # the open kernel module, which requires GSP and ignores that parameter.
 
-- name: Check if proprietary NVIDIA kernel module is installed
+- name: Check if proprietary NVIDIA kernel module is fully installed
   ansible.builtin.command: "dkms status nvidia/{{ nvidia_driver_version }}"
   register: _nvidia_dkms_status
   changed_when: false
@@ -15,11 +15,30 @@
   become: true
   when: nvidia_disable_gsp_firmware | default(false)
 
-- name: Purge apt-managed NVIDIA driver (conflicts with .run installer)
-  ansible.builtin.apt:
-    name: "nvidia-driver-*,nova-core,nvidia-open*"
-    state: absent
-    purge: true
+# A partial/failed install leaves a DKMS entry without "installed" status.
+# Treat anything other than "installed" as needing a fresh install.
+- name: Remove partial DKMS nvidia entry if present but not installed
+  ansible.builtin.command: "dkms remove nvidia/{{ nvidia_driver_version }} --all"
+  become: true
+  failed_when: false
+  when:
+    - nvidia_disable_gsp_firmware | default(false)
+    - _nvidia_dkms_status.stdout | default('') | length > 0
+    - "'installed' not in (_nvidia_dkms_status.stdout | default(''))"
+
+- name: Purge all apt-managed NVIDIA packages (conflicts with .run installer)
+  ansible.builtin.shell: |
+    apt-get purge -y 'nvidia-*' 'libnvidia-*' 'linux-modules-nvidia-*' 'nova-core' 2>/dev/null || true
+    apt-get autoremove -y 2>/dev/null || true
+  become: true
+  when:
+    - nvidia_disable_gsp_firmware | default(false)
+    - "'installed' not in (_nvidia_dkms_status.stdout | default(''))"
+
+- name: Remove stale nvidia kernel module files left by apt
+  ansible.builtin.shell: |
+    find /lib/modules -name 'nvidia*.ko*' -delete 2>/dev/null || true
+    find /lib/modules -name 'nova*.ko*' -delete 2>/dev/null || true
   become: true
   when:
     - nvidia_disable_gsp_firmware | default(false)
@@ -34,9 +53,7 @@
       options nouveau modeset=0
     mode: "0644"
   become: true
-  when:
-    - nvidia_disable_gsp_firmware | default(false)
-    - "'installed' not in (_nvidia_dkms_status.stdout | default(''))"
+  when: nvidia_disable_gsp_firmware | default(false)
 
 - name: Download NVIDIA driver .run installer
   ansible.builtin.get_url:
@@ -50,7 +67,7 @@
 
 - name: Install NVIDIA driver from .run installer (no-opengl, DKMS-managed)
   ansible.builtin.command:
-    cmd: "/tmp/NVIDIA-Linux-x86_64-{{ nvidia_driver_version }}.run --no-opengl-files --dkms --silent --no-load --tmpdir=/tmp"
+    cmd: "/tmp/NVIDIA-Linux-x86_64-{{ nvidia_driver_version }}.run --no-opengl-files --dkms --silent --tmpdir=/tmp"
   become: true
   when:
     - nvidia_disable_gsp_firmware | default(false)
