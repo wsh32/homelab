@@ -1,6 +1,48 @@
 ---
 # NVIDIA driver + container toolkit for GPU-enabled VMs.
 # Run after the docker role (daemon.json must already exist).
+#
+# When nvidia_disable_gsp_firmware is true (VFIO passthrough VMs), the
+# proprietary kernel module is installed from NVIDIA's .run installer so that
+# NVreg_EnableGpuFirmware=0 takes effect. Ubuntu 24.04's apt packages install
+# the open kernel module, which requires GSP and ignores that parameter.
+
+- name: Check if proprietary NVIDIA kernel module is installed
+  ansible.builtin.command: "dkms status nvidia/{{ nvidia_driver_version }}"
+  register: _nvidia_dkms_status
+  changed_when: false
+  failed_when: false
+  become: true
+  when: nvidia_disable_gsp_firmware | default(false)
+
+- name: Purge apt-managed NVIDIA driver (conflicts with .run installer)
+  ansible.builtin.apt:
+    name: "nvidia-driver-*"
+    state: absent
+    purge: true
+  become: true
+  when:
+    - nvidia_disable_gsp_firmware | default(false)
+    - "'installed' not in (_nvidia_dkms_status.stdout | default(''))"
+
+- name: Download NVIDIA driver .run installer
+  ansible.builtin.get_url:
+    url: "https://us.download.nvidia.com/XFree86/Linux-x86_64/{{ nvidia_driver_version }}/NVIDIA-Linux-x86_64-{{ nvidia_driver_version }}.run"
+    dest: "/tmp/NVIDIA-Linux-x86_64-{{ nvidia_driver_version }}.run"
+    mode: "0755"
+  become: true
+  when:
+    - nvidia_disable_gsp_firmware | default(false)
+    - "'installed' not in (_nvidia_dkms_status.stdout | default(''))"
+
+- name: Install NVIDIA driver from .run installer (no-opengl, DKMS-managed)
+  ansible.builtin.command:
+    cmd: "/tmp/NVIDIA-Linux-x86_64-{{ nvidia_driver_version }}.run --no-opengl-files --dkms --silent --tmpdir=/tmp"
+  become: true
+  when:
+    - nvidia_disable_gsp_firmware | default(false)
+    - "'installed' not in (_nvidia_dkms_status.stdout | default(''))"
+  notify: Reboot for NVIDIA driver
 
 - name: Add NVIDIA driver PPA
   ansible.builtin.apt_repository:
@@ -8,12 +50,14 @@
     state: present
     update_cache: true
   become: true
+  when: not (nvidia_disable_gsp_firmware | default(false))
 
-- name: Install NVIDIA driver
+- name: Install NVIDIA driver (apt, open kernel module)
   ansible.builtin.apt:
-    name: nvidia-driver-620-server
+    name: nvidia-driver-620
     state: present
   become: true
+  when: not (nvidia_disable_gsp_firmware | default(false))
   notify: Reboot for NVIDIA driver
 
 - name: Add NVIDIA container toolkit GPG key
@@ -48,10 +92,9 @@
 - name: Disable GSP firmware for GPU passthrough
   ansible.builtin.copy:
     dest: /etc/modprobe.d/nvidia-passthrough.conf
-    # Required for Ada/Ampere (and Pascal) GPUs in VFIO passthrough when using the
-    # proprietary driver. The open kernel module requires GSP but cannot DMA the
-    # firmware through the IOMMU to the GPU in a VFIO domain -- use the proprietary
-    # driver (nvidia-driver-620-server) + this flag to run CPU-based RM instead.
+    # Required for Ada/Ampere GPUs in VFIO passthrough. Ubuntu 24.04 apt packages
+    # install the open kernel module which ignores this flag and requires GSP.
+    # Install via .run installer (proprietary module) for this to take effect.
     content: "options nvidia NVreg_EnableGpuFirmware=0\n"
     mode: "0644"
   become: true
@@ -73,10 +116,7 @@
           runtimeArgs: []
 
 # Apply any pending initramfs/reboot handlers before checking the driver, then
-# reboot to load the module if it is not already active. This self-heals the
-# case where the driver was installed on an earlier run that failed before the
-# reboot handler flushed -- apt reports the package as already present on reruns,
-# so the "changed"-triggered reboot never fires and the module stays unloaded.
+# reboot to load the module if it is not already active.
 - name: Apply pending driver changes before verifying
   ansible.builtin.meta: flush_handlers
 

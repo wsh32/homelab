@@ -1,0 +1,4 @@
+---
+# Driver version installed from NVIDIA's .run file when nvidia_disable_gsp_firmware is true.
+# Keep in sync with proxmox-vfio/defaults/main.yml (nvidia_host_driver_version).
+nvidia_driver_version: "620.73.04"
