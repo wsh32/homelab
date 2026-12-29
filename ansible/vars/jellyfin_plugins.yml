@@ -1,0 +1,18 @@
+---
+# Jellyfin plugins installed by the jellyfin-init role.
+# To add a plugin: append an entry here -- no code changes needed.
+#
+# Fields:
+#   name    -- install directory prefix; the plugin lands in plugins/<name>_<version>
+#   version -- pinned version; changing it replaces the installed version
+#   url     -- zip containing the plugin DLLs, built for the Jellyfin version in
+#              services/machamp-media/docker-compose.yml
+#
+# Removing an entry does not uninstall the plugin: delete its directory from
+# /mnt/nas/docker/jellyfin/plugins.
+
+jellyfin_plugins:
+  # Authentik SSO. jellyfin-init also writes this plugin's configuration.
+  - name: SSO-Auth
+    version: "5.1.1"
+    url: https://github.com/K0lin/jellyfin-plugin-sso/releases/download/v5.1.1/sso-authentication_5.1.1.zip

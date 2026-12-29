@@ -448,20 +448,28 @@
 
         # Plugins are built against one Jellyfin ABI and must not be present
         # while a new major version migrates its database. jellyfin-init
-        # reinstalls the pinned SSO plugin; its configuration XML is kept.
-        - name: Find SSO plugin directories
+        # reinstalls the listed plugins; their configuration XML is kept.
+        - name: Load Jellyfin plugin definitions
+          ansible.builtin.include_vars:
+            file: "{{ playbook_dir }}/vars/jellyfin_plugins.yml"
+
+        - name: Find listed plugin directories
           ansible.builtin.find:
             paths: /mnt/nas/docker/jellyfin/plugins
-            patterns: "SSO-Auth_*"
+            patterns: "^{{ item.name | regex_escape }}_[0-9]+(\\.[0-9]+)*$"
+            use_regex: true
             file_type: directory
-          register: _jellyfin_sso_plugin_dirs
+          loop: "{{ jellyfin_plugins }}"
+          loop_control:
+            label: "{{ item.name }}"
+          register: _jellyfin_plugin_dirs
           become: true
 
-        - name: Remove SSO plugin directories
+        - name: Remove listed plugin directories
           ansible.builtin.file:
             path: "{{ item.path }}"
             state: absent
-          loop: "{{ _jellyfin_sso_plugin_dirs.files }}"
+          loop: "{{ _jellyfin_plugin_dirs.results | map(attribute='files') | flatten }}"
           loop_control:
             label: "{{ item.path }}"
           become: true

@@ -3,7 +3,8 @@
 # - Deploys encoding.xml config
 # - Runs the startup wizard (first run only)
 # - Creates API key, stores in Infisical
-# - Installs jellyfin-plugin-sso and configures Authentik OIDC
+# - Installs the plugins listed in ansible/vars/jellyfin_plugins.yml
+# - Configures jellyfin-plugin-sso with Authentik OIDC
 # - Enables tonemapping
 # - Creates media libraries
 
@@ -270,8 +271,13 @@
     _inf_upsert_value: "{{ jellyfin_api_key }}"
   when: _jf_recovery_auth is not skipped and jellyfin_api_key != ''
 
-# ── SSO plugin (jellyfin-plugin-sso) ────────────────────────────────────────
-# Installs the SSO plugin and configures Authentik as the OIDC provider.
+# ── Plugins ─────────────────────────────────────────────────────────────────
+
+- name: Install Jellyfin plugins
+  ansible.builtin.include_tasks: plugins.yml
+
+# ── SSO plugin configuration ────────────────────────────────────────────────
+# Configures Authentik as the OIDC provider for jellyfin-plugin-sso.
 # Credentials come from /mnt/nas/docker/jellyfin-oidc.env written by infra.yml.
 
 - name: Check if Jellyfin OIDC credentials are available on NFS
@@ -292,86 +298,6 @@
     _jf_oidc_client_id: "{{ (_jf_oidc_env_raw.content | b64decode) | regex_search('(?m)^JELLYFIN_OIDC_CLIENT_ID=(.+)$', '\\1') | first }}"
     _jf_oidc_client_secret: "{{ (_jf_oidc_env_raw.content | b64decode) | regex_search('(?m)^JELLYFIN_OIDC_CLIENT_SECRET=(.+)$', '\\1') | first }}"
   when: _jf_oidc_env_stat.stat.exists
-
-- name: Check if SSO plugin DLL is already installed
-  ansible.builtin.stat:
-    path: "/mnt/nas/docker/jellyfin/plugins/SSO-Auth_{{ jellyfin_sso_plugin_version }}/SSO-Auth.dll"
-  register: _sso_dll_stat
-  when: _jf_oidc_env_stat.stat.exists
-
-# Jellyfin keeps every SSO-Auth_<version> directory it finds. A leftover
-# version built for an older Jellyfin ABI fails to load alongside the pinned one.
-- name: Find SSO plugin directories for other versions
-  ansible.builtin.find:
-    paths: /mnt/nas/docker/jellyfin/plugins
-    patterns: "SSO-Auth_*"
-    excludes: "SSO-Auth_{{ jellyfin_sso_plugin_version }}"
-    file_type: directory
-  register: _sso_stale_dirs
-  become: true
-  when: _jf_oidc_env_stat.stat.exists
-
-- name: Remove SSO plugin directories for other versions
-  ansible.builtin.file:
-    path: "{{ item.path }}"
-    state: absent
-  loop: "{{ _sso_stale_dirs.files | default([]) }}"
-  loop_control:
-    label: "{{ item.path }}"
-  become: true
-  when: _jf_oidc_env_stat.stat.exists
-
-- name: Install jellyfin-plugin-sso
-  when:
-    - _jf_oidc_env_stat.stat.exists
-    - not _sso_dll_stat.stat.exists
-  block:
-    - name: Create SSO plugin directory
-      ansible.builtin.file:
-        path: "/mnt/nas/docker/jellyfin/plugins/SSO-Auth_{{ jellyfin_sso_plugin_version }}"
-        state: directory
-        mode: "0755"
-      become: true
-
-    - name: Download jellyfin-plugin-sso zip
-      ansible.builtin.get_url:
-        url: "https://github.com/{{ jellyfin_sso_plugin_repo }}/releases/download/v{{ jellyfin_sso_plugin_version }}/sso-authentication_{{ jellyfin_sso_plugin_version }}.zip"
-        dest: "/tmp/jellyfin-sso-{{ jellyfin_sso_plugin_version }}.zip"
-        mode: "0644"
-
-    - name: Extract SSO plugin
-      ansible.builtin.unarchive:
-        src: "/tmp/jellyfin-sso-{{ jellyfin_sso_plugin_version }}.zip"
-        dest: "/mnt/nas/docker/jellyfin/plugins/SSO-Auth_{{ jellyfin_sso_plugin_version }}"
-        remote_src: true
-      become: true
-
-    - name: Remove plugin zip
-      ansible.builtin.file:
-        path: "/tmp/jellyfin-sso-{{ jellyfin_sso_plugin_version }}.zip"
-        state: absent
-
-- name: Restart Jellyfin to load SSO plugin
-  ansible.builtin.command: docker restart jellyfin
-  become: true
-  changed_when: true
-  when:
-    - _jf_oidc_env_stat.stat.exists
-    - _sso_dll_stat is not skipped
-    - not _sso_dll_stat.stat.exists
-
-- name: Wait for Jellyfin after SSO plugin restart
-  ansible.builtin.uri:
-    url: "{{ jellyfin_url }}/health"
-    status_code: 200
-  register: _jf_sso_health
-  until: _jf_sso_health.status == 200
-  retries: 40
-  delay: 5
-  when:
-    - _jf_oidc_env_stat.stat.exists
-    - _sso_dll_stat is not skipped
-    - not _sso_dll_stat.stat.exists
 
 - name: Read current SSO plugin configuration
   ansible.builtin.uri:

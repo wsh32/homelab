@@ -45,6 +45,10 @@
       ansible.builtin.include_vars:
         file: "{{ playbook_dir }}/vars/jellyfin_libraries.yml"
 
+    - name: Load Jellyfin plugin definitions
+      ansible.builtin.include_vars:
+        file: "{{ playbook_dir }}/vars/jellyfin_plugins.yml"
+
     - name: Load SABnzbd server definitions
       ansible.builtin.include_vars:
         file: "{{ playbook_dir }}/vars/sabnzbd_servers.yml"
