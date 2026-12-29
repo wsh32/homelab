@@ -5,9 +5,10 @@
 # Remove any DKMS entries from prior installs
 - name: Remove nvidia DKMS entries from prior installs
   ansible.builtin.shell: |
-    for entry in $(dkms status 2>/dev/null | grep '^nvidia/' | awk -F, '{print $1}' | tr -d ' '); do
+    dkms status 2>/dev/null | grep '^nvidia/' | awk -F: '{print $1}' | tr -d ' ' | while read entry; do
       dkms remove "$entry" --all 2>/dev/null || true
     done
+    rm -rf /var/lib/dkms/nvidia /usr/src/nvidia-* 2>/dev/null || true
   become: true
   changed_when: false
 
