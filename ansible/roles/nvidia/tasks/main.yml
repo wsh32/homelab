@@ -54,6 +54,19 @@
   become: true
   changed_when: false
 
+- name: Debug dpkg state before purge
+  ansible.builtin.shell: |
+    echo "=== dpkg -l broken ===" && dpkg -l | grep -E "^(iF|iU|iW)" | head -5 || true
+    echo "=== DKMS status ===" && dkms status 2>/dev/null | head -5 || true
+    echo "=== 565 source ===" && ls /usr/src/nvidia-565* 2>/dev/null | head -3 || true
+  become: true
+  register: _dpkg_debug
+  changed_when: false
+
+- name: Show debug output
+  ansible.builtin.debug:
+    msg: "{{ _dpkg_debug.stdout_lines }}"
+
 - name: Purge conflicting NVIDIA driver packages
   ansible.builtin.apt:
     name:
