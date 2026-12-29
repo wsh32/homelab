@@ -71,6 +71,14 @@
       - nvidia-driver-570-server
       - nvidia-driver-580
       - nvidia-driver-580-server
+      - nvidia-dkms-580-server
+      - nvidia-compute-utils-580-server
+      - nvidia-utils-580-server
+      - nvidia-firmware-580-server-580.196.11
+      - nvidia-firmware-590-590.48.01
+      - nvidia-kernel-common-580-server
+      - nvidia-kernel-source-580-server
+      - xserver-xorg-video-nvidia-580-server
       - nvidia-driver-595
       - nvidia-driver-595-server
       - nvidia-driver-620
