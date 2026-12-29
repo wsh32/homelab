@@ -1,87 +1,28 @@
 ---
 # NVIDIA driver + container toolkit for GPU-enabled VMs.
 # Run after the docker role (daemon.json must already exist).
-#
-# When nvidia_disable_gsp_firmware is true (VFIO passthrough VMs), the
-# proprietary kernel module is installed from NVIDIA's .run installer so that
-# NVreg_EnableGpuFirmware=0 takes effect. Ubuntu 24.04's apt packages install
-# the open kernel module, which requires GSP and ignores that parameter.
 
-- name: Check if proprietary NVIDIA kernel module is fully installed
-  ansible.builtin.command: "dkms status nvidia/{{ nvidia_driver_version }}"
-  register: _nvidia_dkms_status
+# Cleanup: remove .run-installer remnants from prior installs
+- name: Remove .run-installed nvidia DKMS entry if present
+  ansible.builtin.shell: >
+    dkms status 2>/dev/null | grep -q '^nvidia/' &&
+    dkms remove $(dkms status 2>/dev/null | grep '^nvidia/' | head -1 | cut -d, -f1 | tr -d ' ') --all
+    || true
+  become: true
   changed_when: false
-  failed_when: false
-  become: true
-  when: nvidia_disable_gsp_firmware | default(false)
 
-# A partial/failed install leaves a DKMS entry without "installed" status.
-# Treat anything other than "installed" as needing a fresh install.
-- name: Remove partial DKMS nvidia entry if present but not installed
-  ansible.builtin.command: "dkms remove nvidia/{{ nvidia_driver_version }} --all"
+- name: Remove GSP-disable modprobe config
+  ansible.builtin.file:
+    path: /etc/modprobe.d/nvidia-passthrough.conf
+    state: absent
   become: true
-  failed_when: false
-  when:
-    - nvidia_disable_gsp_firmware | default(false)
-    - _nvidia_dkms_status.stdout | default('') | length > 0
-    - "'installed' not in (_nvidia_dkms_status.stdout | default(''))"
+  notify: Update initramfs
 
-- name: Install DKMS and kernel headers (required by .run installer)
-  ansible.builtin.apt:
-    name:
-      - dkms
-      - "linux-headers-{{ ansible_kernel }}"
-    state: present
+- name: Remove nouveau/nova_core blacklist from .run era
+  ansible.builtin.file:
+    path: /etc/modprobe.d/blacklist-nvidia-opensource.conf
+    state: absent
   become: true
-  when: nvidia_disable_gsp_firmware | default(false)
-
-- name: Purge all apt-managed NVIDIA packages (conflicts with .run installer)
-  ansible.builtin.shell: |
-    apt-get purge -y 'nvidia-*' 'libnvidia-*' 'linux-modules-nvidia-*' 'nova-core' 2>/dev/null || true
-    apt-get autoremove -y 2>/dev/null || true
-  become: true
-  when:
-    - nvidia_disable_gsp_firmware | default(false)
-    - "'installed' not in (_nvidia_dkms_status.stdout | default(''))"
-
-- name: Remove stale nvidia kernel module files left by apt
-  ansible.builtin.shell: |
-    find /lib/modules -name 'nvidia*.ko*' -delete 2>/dev/null || true
-    find /lib/modules -name 'nova*.ko*' -delete 2>/dev/null || true
-  become: true
-  when:
-    - nvidia_disable_gsp_firmware | default(false)
-    - "'installed' not in (_nvidia_dkms_status.stdout | default(''))"
-
-- name: Blacklist nouveau and nova_core before .run install
-  ansible.builtin.copy:
-    dest: /etc/modprobe.d/blacklist-nvidia-opensource.conf
-    content: |
-      blacklist nouveau
-      blacklist nova_core
-      options nouveau modeset=0
-    mode: "0644"
-  become: true
-  when: nvidia_disable_gsp_firmware | default(false)
-
-- name: Download NVIDIA driver .run installer
-  ansible.builtin.get_url:
-    url: "https://us.download.nvidia.com/XFree86/Linux-x86_64/{{ nvidia_driver_version }}/NVIDIA-Linux-x86_64-{{ nvidia_driver_version }}.run"
-    dest: "/tmp/NVIDIA-Linux-x86_64-{{ nvidia_driver_version }}.run"
-    mode: "0755"
-  become: true
-  when:
-    - nvidia_disable_gsp_firmware | default(false)
-    - "'installed' not in (_nvidia_dkms_status.stdout | default(''))"
-
-- name: Install NVIDIA driver from .run installer (no-opengl, DKMS-managed)
-  ansible.builtin.command:
-    cmd: "/tmp/NVIDIA-Linux-x86_64-{{ nvidia_driver_version }}.run --no-opengl-files --no-drm --dkms --silent --tmpdir=/tmp"
-  become: true
-  when:
-    - nvidia_disable_gsp_firmware | default(false)
-    - "'installed' not in (_nvidia_dkms_status.stdout | default(''))"
-  notify: Reboot for NVIDIA driver
 
 - name: Add NVIDIA driver PPA
   ansible.builtin.apt_repository:
@@ -89,14 +30,12 @@
     state: present
     update_cache: true
   become: true
-  when: not (nvidia_disable_gsp_firmware | default(false))
 
-- name: Install NVIDIA driver (apt, open kernel module)
+- name: Install NVIDIA driver (open kernel module)
   ansible.builtin.apt:
     name: nvidia-driver-620
     state: present
   become: true
-  when: not (nvidia_disable_gsp_firmware | default(false))
   notify: Reboot for NVIDIA driver
 
 - name: Add NVIDIA container toolkit GPG key
@@ -127,18 +66,6 @@
     src: /etc/docker/daemon.json
   become: true
   register: daemon_json_raw
-
-- name: Disable GSP firmware for GPU passthrough
-  ansible.builtin.copy:
-    dest: /etc/modprobe.d/nvidia-passthrough.conf
-    # Required for Ada/Ampere GPUs in VFIO passthrough. Ubuntu 24.04 apt packages
-    # install the open kernel module which ignores this flag and requires GSP.
-    # Install via .run installer (proprietary module) for this to take effect.
-    content: "options nvidia NVreg_EnableGpuFirmware=0\n"
-    mode: "0644"
-  become: true
-  notify: Update initramfs
-  when: nvidia_disable_gsp_firmware | default(false)
 
 - name: Merge NVIDIA runtime into Docker daemon.json
   ansible.builtin.copy:

@@ -1,9 +1,1 @@
 ---
-# Driver version installed from NVIDIA's .run file when nvidia_disable_gsp_firmware is true.
-# Must be a 530-545.x release: these ship both open and proprietary modules in one .run
-# package and build on kernel 6.8.x. The installer is invoked with
-# --kernel-module-type=proprietary so NVreg_EnableGpuFirmware=0 takes effect for Ada
-# VFIO passthrough. Driver 525.x predates kernel 6.8 and fails to build (objtool). Driver
-# 550+ dropped the proprietary module for Ada entirely.
-# NOTE: intentionally different from proxmox-vfio/defaults/main.yml (host uses 620.x).
-nvidia_driver_version: "535.183.01"

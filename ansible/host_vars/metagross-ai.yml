@@ -12,10 +12,6 @@
 #
 # hf_token: pass via -e hf_token=hf_xxx for gated models.
 
-# Disable GSP firmware -- the open kernel module cannot DMA firmware to the
-# GPU through the IOMMU in VFIO passthrough; use CPU-based RM instead.
-nvidia_disable_gsp_firmware: true
-
 llama_models:
   # 35B MoE uncensored -- default; good quality, 48K context comfortable
   - repo: AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF
