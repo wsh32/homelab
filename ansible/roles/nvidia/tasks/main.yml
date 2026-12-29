@@ -24,6 +24,15 @@
     state: absent
   become: true
 
+- name: Force-remove any broken NVIDIA packages stuck in failed-configure state
+  ansible.builtin.shell: |
+    broken=$(dpkg -l | awk '/^[^i]F/{print $2}' | grep nvidia || true)
+    if [ -n "$broken" ]; then
+      dpkg --purge --force-all $broken
+    fi
+  become: true
+  changed_when: false
+
 - name: Purge conflicting NVIDIA driver packages
   ansible.builtin.apt:
     name:
