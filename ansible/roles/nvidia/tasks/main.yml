@@ -31,9 +31,9 @@
     update_cache: true
   become: true
 
-- name: Install NVIDIA driver (open kernel module)
+- name: Install NVIDIA driver (open kernel module, Ada support)
   ansible.builtin.apt:
-    name: nvidia-driver-620
+    name: nvidia-driver-570
     state: present
   become: true
   notify: Reboot for NVIDIA driver
