@@ -33,7 +33,12 @@
 
 - name: Force-remove 565 NVIDIA packages that block apt due to broken DKMS state
   ansible.builtin.shell: |
-    pkgs="nvidia-dkms-565-open nvidia-headless-565-open nvidia-headless-no-dkms-565-open nvidia-kernel-source-565-open nvidia-kernel-common-565 nvidia-firmware-565-565.77"
+    pkgs="nvidia-dkms-565-open nvidia-headless-565-open nvidia-headless-no-dkms-565-open nvidia-kernel-source-565-open nvidia-kernel-common-565 nvidia-firmware-565-565.77 libnvidia-compute-565 libnvidia-cfg1-565 nvidia-compute-utils-565 nvidia-utils-565"
+    # Mark all as purge in dpkg selections so apt doesn't try to re-configure them
+    for pkg in $pkgs; do
+      echo "$pkg purge"
+    done | dpkg --set-selections
+    # Force-remove any that are still present in dpkg database
     to_remove=""
     for pkg in $pkgs; do
       dpkg -s "$pkg" >/dev/null 2>&1 && to_remove="$to_remove $pkg"
