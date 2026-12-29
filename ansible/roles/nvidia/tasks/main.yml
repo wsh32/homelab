@@ -26,6 +26,15 @@
     - _nvidia_dkms_status.stdout | default('') | length > 0
     - "'installed' not in (_nvidia_dkms_status.stdout | default(''))"
 
+- name: Install DKMS and kernel headers (required by .run installer)
+  ansible.builtin.apt:
+    name:
+      - dkms
+      - "linux-headers-{{ ansible_kernel }}"
+    state: present
+  become: true
+  when: nvidia_disable_gsp_firmware | default(false)
+
 - name: Purge all apt-managed NVIDIA packages (conflicts with .run installer)
   ansible.builtin.shell: |
     apt-get purge -y 'nvidia-*' 'libnvidia-*' 'linux-modules-nvidia-*' 'nova-core' 2>/dev/null || true
@@ -67,7 +76,7 @@
 
 - name: Install NVIDIA driver from .run installer (no-opengl, DKMS-managed)
   ansible.builtin.command:
-    cmd: "/tmp/NVIDIA-Linux-x86_64-{{ nvidia_driver_version }}.run --no-opengl-files --no-drm --kernel-module-type=proprietary --dkms --silent --tmpdir=/tmp"
+    cmd: "/tmp/NVIDIA-Linux-x86_64-{{ nvidia_driver_version }}.run --no-opengl-files --no-drm --dkms --silent --tmpdir=/tmp"
   become: true
   when:
     - nvidia_disable_gsp_firmware | default(false)
