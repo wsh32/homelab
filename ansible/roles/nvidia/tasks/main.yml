@@ -2,32 +2,21 @@
 # NVIDIA driver + container toolkit for GPU-enabled VMs.
 # Run after the docker role (daemon.json must already exist).
 
-# Remove any DKMS entries from prior installs
 - name: Remove nvidia DKMS entries from prior installs
   ansible.builtin.shell: |
-    dkms status 2>/dev/null | grep '^nvidia/' | awk -F: '{print $1}' | tr -d ' ' | while read entry; do
+    dkms status 2>/dev/null | grep -E '^nvidia(-srv)?/' | awk -F: '{print $1}' | tr -d ' ' | while read entry; do
       dkms remove "$entry" --all 2>/dev/null || true
     done
-    rm -rf /var/lib/dkms/nvidia /usr/src/nvidia-* 2>/dev/null || true
+    rm -rf /var/lib/dkms/nvidia* /usr/src/nvidia-* 2>/dev/null || true
   become: true
   changed_when: false
 
-- name: Manage GSP firmware modprobe config
-  ansible.builtin.copy:
-    dest: /etc/modprobe.d/nvidia-passthrough.conf
-    content: "options nvidia NVreg_EnableGpuFirmware=0\n"
-    mode: "0644"
-  become: true
-  notify: Update initramfs
-  when: nvidia_disable_gsp_firmware | bool
-
-- name: Remove GSP firmware modprobe config when GSP is enabled
+- name: Remove GSP firmware modprobe override
   ansible.builtin.file:
     path: /etc/modprobe.d/nvidia-passthrough.conf
     state: absent
   become: true
   notify: Update initramfs
-  when: not (nvidia_disable_gsp_firmware | bool)
 
 - name: Remove nouveau/nova_core blacklist from prior installs
   ansible.builtin.file:
@@ -62,6 +51,8 @@
 - name: Purge conflicting NVIDIA driver packages
   ansible.builtin.apt:
     name:
+      - nvidia-driver-550-server
+      - nvidia-driver-570-server
       - nvidia-dkms-550
       - nvidia-dkms-550-open
       - nvidia-kernel-source-550
@@ -83,31 +74,19 @@
       - nvidia-driver-595-server
       - nvidia-driver-620
       - nvidia-driver-620-open
-      - nvidia-driver-620-server
     state: absent
     purge: true
     autoremove: true
   become: true
 
-- name: Install NVIDIA proprietary driver 550-server (GSP disabled via CPU RM)
+- name: Install NVIDIA open driver 620-server
   ansible.builtin.apt:
     name:
-      - nvidia-driver-550-server
+      - nvidia-driver-620-server
     state: present
     update_cache: true
   become: true
   notify: Reboot for NVIDIA driver
-  when: nvidia_disable_gsp_firmware | bool
-
-- name: Install NVIDIA open driver 620
-  ansible.builtin.apt:
-    name:
-      - nvidia-driver-620
-    state: present
-    update_cache: true
-  become: true
-  notify: Reboot for NVIDIA driver
-  when: not (nvidia_disable_gsp_firmware | bool)
 
 - name: Add NVIDIA container toolkit GPG key
   ansible.builtin.shell:
