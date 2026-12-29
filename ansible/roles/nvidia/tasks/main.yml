@@ -26,10 +26,9 @@
   become: true
 
 - name: Remove graphics-drivers PPA (driver 620 is in Ubuntu restricted)
-  ansible.builtin.apt_repository:
-    repo: "ppa:graphics-drivers/ppa"
+  ansible.builtin.file:
+    path: /etc/apt/sources.list.d/graphics-drivers-ubuntu-ppa-noble.list
     state: absent
-    update_cache: true
   become: true
 
 - name: Force-remove 565 NVIDIA packages that block apt due to broken DKMS state
