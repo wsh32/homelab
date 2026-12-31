@@ -2,6 +2,7 @@
 # Configure NVIDIA GPU passthrough on Proxmox hosts:
 #   - NVIDIA open kernel module (host-side only, used to reset GPU state after VM stop)
 #   - Early vfio-pci binding so the GPU is never touched by another driver at boot
+#     (run only this part with --tags vfio-bind)
 #   - Hookscript that cycles the nvidia driver after each VM stop to fix the
 #     Ada/Ampere GSP reset bug (vfio-pci FLR does not fully reset the GSP CPU;
 #     loading + unloading the nvidia driver does)
@@ -23,10 +24,12 @@
     _vfio_gpu_vms: >-
       {{ _node.get('vms', {}) | dict2items
          | selectattr('value.pci_passthrough', 'defined') | list }}
+  tags: [vfio-bind]
 
 - name: Skip host if no GPU passthrough VMs defined
   meta: end_host
   when: _vfio_gpu_vms | length == 0
+  tags: [vfio-bind]
 
 - name: Remove stale NVIDIA CUDA apt sources if present
   ansible.builtin.file:
@@ -139,10 +142,11 @@
     mode: "0644"
   become: true
   notify: Rebuild initramfs
+  tags: [vfio-bind]
 
 - name: Get PCI vendor:device IDs for GPU passthrough devices
   ansible.builtin.shell:
-    cmd: "lspci -n -s {{ item }} | awk '{print $3}'"
+    cmd: "lspci -n -s {{ item[:-2] }} | awk '{print $3}' | paste -sd,"
   loop: >-
     {{ _vfio_gpu_vms
        | map(attribute='value.pci_passthrough.devices') | flatten | unique
@@ -150,15 +154,19 @@
   register: _vfio_pci_ids
   changed_when: false
   become: true
+  tags: [vfio-bind]
 
 - name: Configure early vfio-pci binding for GPU devices
   ansible.builtin.copy:
     dest: /etc/modprobe.d/vfio-pci-ids.conf
     content: |
       options vfio-pci ids={{ _vfio_pci_ids.results | map(attribute='stdout') | join(',') }}
+      softdep nouveau pre: vfio-pci
+      softdep snd_hda_intel pre: vfio-pci
     mode: "0644"
   become: true
   notify: Rebuild initramfs
+  tags: [vfio-bind]
 
 - name: Load vfio modules early in initramfs
   ansible.builtin.copy:
@@ -170,6 +178,7 @@
     mode: "0644"
   become: true
   notify: Rebuild initramfs
+  tags: [vfio-bind]
 
 - name: Deploy NVIDIA VFIO reset hookscript
   ansible.builtin.template:

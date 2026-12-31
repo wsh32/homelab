@@ -97,6 +97,7 @@
     _net: "{{ lookup('file', playbook_dir + '/../network.yml') | from_yaml }}"
     _mappings: "{{ (_net.locations.values() | map(attribute='nodes') | map('default', {}) | map('dict2items') | flatten | selectattr('key', 'equalto', inventory_hostname) | map(attribute='value') | first | default({})).get('pci_mappings', []) }}"
   when: _mappings | length > 0
+  tags: [pci-mappings]
   block:
     - name: Create or update PCI mapping
       ansible.builtin.shell: |
