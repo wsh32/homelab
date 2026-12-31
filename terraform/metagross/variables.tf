@@ -27,7 +27,13 @@ variable "vm_password" {
 }
 
 variable "ai_gpu_mappings" {
-  description = "Proxmox hardware mapping names for GPU passthrough to metagross-ai (e.g. [\"quadro-p2200\"]). Create mappings via pvesh first -- see GPU passthrough section in docs/runbook.md."
+  description = "Proxmox hardware mapping names for GPU passthrough to metagross-ai (e.g. [\"rtx-6000-ada\"]). Create mappings via pvesh first -- see GPU passthrough section in docs/runbook.md."
   type        = list(string)
   default     = []
+}
+
+variable "ai_disk_datastore" {
+  description = "Proxmox datastore for the metagross-ai root/model disk. Use an NVMe-backed datastore -- the 512GB model store will not fit on the boot SSD's local-lvm."
+  type        = string
+  default     = "local-lvm"
 }

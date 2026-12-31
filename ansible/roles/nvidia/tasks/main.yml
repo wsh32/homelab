@@ -2,17 +2,89 @@
 # NVIDIA driver + container toolkit for GPU-enabled VMs.
 # Run after the docker role (daemon.json must already exist).
 
-- name: Add NVIDIA driver PPA
-  ansible.builtin.apt_repository:
-    repo: ppa:graphics-drivers/ppa
-    state: present
-    update_cache: true
+- name: Remove nvidia DKMS entries from prior installs
+  ansible.builtin.shell: |
+    dkms status 2>/dev/null | grep -E '^nvidia(-srv)?/' | awk -F: '{print $1}' | tr -d ' ' | while read entry; do
+      dkms remove "$entry" --all 2>/dev/null || true
+    done
+    rm -rf /var/lib/dkms/nvidia* /usr/src/nvidia-* 2>/dev/null || true
+  become: true
+  changed_when: false
+
+- name: Remove GSP firmware modprobe override
+  ansible.builtin.file:
+    path: /etc/modprobe.d/nvidia-passthrough.conf
+    state: absent
+  become: true
+  notify: Update initramfs
+
+- name: Remove nouveau/nova_core blacklist from prior installs
+  ansible.builtin.file:
+    path: /etc/modprobe.d/blacklist-nvidia-opensource.conf
+    state: absent
   become: true
 
-- name: Install NVIDIA driver
+- name: Remove graphics-drivers PPA (driver 620 is in Ubuntu restricted)
+  ansible.builtin.file:
+    path: /etc/apt/sources.list.d/graphics-drivers-ubuntu-ppa-noble.list
+    state: absent
+  become: true
+
+- name: Force-remove 565 NVIDIA packages that block apt due to broken DKMS state
+  ansible.builtin.shell:
+    cmd: |
+      pkgs="nvidia-dkms-565-open nvidia-headless-565-open nvidia-headless-no-dkms-565-open nvidia-kernel-source-565-open nvidia-kernel-common-565 nvidia-firmware-565-565.77 libnvidia-compute-565 libnvidia-cfg1-565 nvidia-compute-utils-565 nvidia-utils-565"
+      printf '%s purge\n' $pkgs | dpkg --set-selections
+      rm -f /var/cache/apt/archives/nvidia-dkms-565-open*.deb \
+            /var/cache/apt/archives/nvidia-headless-565-open*.deb \
+            /var/cache/apt/archives/nvidia-headless-no-dkms-565-open*.deb
+      to_remove=""
+      for pkg in $pkgs; do
+        dpkg -s "$pkg" >/dev/null 2>&1 && to_remove="$to_remove $pkg"
+      done
+      if [ -n "$to_remove" ]; then
+        dpkg --purge --force-all $to_remove
+      fi
+  become: true
+  changed_when: false
+
+- name: Purge conflicting NVIDIA driver packages
   ansible.builtin.apt:
-    name: nvidia-driver-550-server
+    name:
+      - nvidia-driver-550-server
+      - nvidia-driver-570-server
+      - nvidia-dkms-550
+      - nvidia-dkms-550-open
+      - nvidia-kernel-source-550
+      - nvidia-kernel-source-550-open
+      - nvidia-kernel-common-550
+      - nvidia-driver-570
+      - nvidia-driver-570-server
+      - nvidia-driver-580
+      - nvidia-driver-580-server
+      - nvidia-dkms-580-server
+      - nvidia-compute-utils-580-server
+      - nvidia-utils-580-server
+      - nvidia-firmware-580-server-580.196.11
+      - nvidia-firmware-590-590.48.01
+      - nvidia-kernel-common-580-server
+      - nvidia-kernel-source-580-server
+      - xserver-xorg-video-nvidia-580-server
+      - nvidia-driver-595
+      - nvidia-driver-595-server
+      - nvidia-driver-620
+      - nvidia-driver-620-open
+    state: absent
+    purge: true
+    autoremove: true
+  become: true
+
+- name: Install NVIDIA open driver 620-server
+  ansible.builtin.apt:
+    name:
+      - nvidia-driver-620-server
     state: present
+    update_cache: true
   become: true
   notify: Reboot for NVIDIA driver
 
@@ -45,19 +117,6 @@
   become: true
   register: daemon_json_raw
 
-- name: Disable GSP firmware for Pascal GPU passthrough
-  ansible.builtin.copy:
-    dest: /etc/modprobe.d/nvidia-passthrough.conf
-    # Pascal (GP10x) doesn't support GSP firmware in passthrough -- driver default
-    # of 18 causes NVML to report "No devices found" even though the kernel module
-    # loads. Not needed for Ampere/Ada GPUs; set nvidia_disable_gsp_firmware: true
-    # in network.yml per VM.
-    content: "options nvidia NVreg_EnableGpuFirmware=0\n"
-    mode: "0644"
-  become: true
-  notify: Update initramfs
-  when: nvidia_disable_gsp_firmware | default(false)
-
 - name: Merge NVIDIA runtime into Docker daemon.json
   ansible.builtin.copy:
     dest: /etc/docker/daemon.json
@@ -71,3 +130,27 @@
         nvidia:
           path: nvidia-container-runtime
           runtimeArgs: []
+
+# Apply any pending initramfs/reboot handlers before checking the driver, then
+# reboot to load the module if it is not already active.
+- name: Apply pending driver changes before verifying
+  ansible.builtin.meta: flush_handlers
+
+- name: Check whether the NVIDIA driver is loaded
+  ansible.builtin.command: nvidia-smi -L
+  register: _nvidia_smi_check
+  changed_when: false
+  failed_when: false
+  become: true
+
+- name: Reboot to load the NVIDIA driver
+  ansible.builtin.reboot:
+    reboot_timeout: 300
+  become: true
+  when: _nvidia_smi_check.rc != 0
+
+- name: Verify the NVIDIA driver loads after reboot
+  ansible.builtin.command: nvidia-smi -L
+  changed_when: false
+  become: true
+  when: _nvidia_smi_check.rc != 0

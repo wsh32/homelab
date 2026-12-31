@@ -1,0 +1,101 @@
+---
+# Configure metagross-ai: NVIDIA drivers (via gpu.yml import) and the
+# llama.cpp inference server compose stack.
+# Run after base.yml (Docker must be installed first).
+#
+# Usage (open models):
+#   ansible-playbook ansible/ai.yml
+#
+# Usage (gated models):
+#   ansible-playbook ansible/ai.yml -e hf_token=hf_xxxx
+#
+# To switch the active model at runtime (no redeploy needed):
+#   ssh ubuntu@metagross-ai
+#   llama-switch /models/<path-to-shard1.gguf>
+
+- name: Install NVIDIA drivers on AI VMs
+  hosts: ai
+  gather_facts: true
+  roles:
+    - role: nvidia
+
+- name: Configure metagross-ai (llama.cpp inference stack)
+  hosts: metagross-ai
+  gather_facts: true
+
+  tasks:
+
+    - name: Create llama model directory
+      ansible.builtin.file:
+        path: /var/lib/llama/models
+        state: directory
+        mode: "0755"
+      become: true
+
+    - name: Create huggingface_hub venv
+      ansible.builtin.command: python3 -m venv /opt/hf-venv
+      args:
+        creates: /opt/hf-venv
+      become: true
+
+    - name: Install huggingface_hub CLI into venv
+      ansible.builtin.pip:
+        name: "huggingface_hub[cli]==0.26.3"
+        state: present
+        virtualenv: /opt/hf-venv
+        virtualenv_command: python3 -m venv
+      become: true
+
+    - name: Download llama models
+      ansible.builtin.command: >-
+        /opt/hf-venv/bin/huggingface-cli download {{ item.repo }}
+        --include {{ item.include }}
+        --local-dir /var/lib/llama/models/{{ item.repo | replace('/', '--') }}
+      environment:
+        HF_TOKEN: "{{ hf_token | default('') }}"
+      loop: "{{ llama_models }}"
+      become: true
+
+    - name: Ensure homelab services directory exists on VM
+      ansible.builtin.file:
+        path: /home/{{ ansible_user }}/homelab/services/metagross-ai
+        state: directory
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+        mode: "0755"
+      become: true
+
+    - name: Sync metagross-ai compose stack to VM
+      ansible.posix.synchronize:
+        src: "{{ playbook_dir }}/../services/metagross-ai/"
+        dest: /home/{{ ansible_user }}/homelab/services/metagross-ai/
+        delete: true
+        recursive: true
+        rsync_opts:
+          - "--chown={{ ansible_user }}:{{ ansible_user }}"
+
+    - name: Install llama-switch to /usr/local/bin
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../services/metagross-ai/llama-switch"
+        dest: /usr/local/bin/llama-switch
+        mode: "0755"
+      become: true
+
+    - name: Write llama env file (first deploy only -- not overwritten by replays)
+      ansible.builtin.copy:
+        dest: /home/{{ ansible_user }}/homelab/services/metagross-ai/.env
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+        mode: "0600"
+        force: false
+        content: |
+          LLAMA_MODEL_PATH={{ llama_default_model }}
+          HF_TOKEN={{ hf_token | default('') }}
+      become: true
+
+    - name: Build and start metagross-ai compose stack
+      community.docker.docker_compose_v2:
+        project_src: /home/{{ ansible_user }}/homelab/services/metagross-ai
+        state: present
+        build: always
+      become: true

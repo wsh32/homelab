@@ -25,13 +25,15 @@ module "ai" {
   node_name     = local.node
   vm_id         = local.vms["metagross-ai"].vm_id
   name          = "metagross-ai"
-  description   = "AI compute VM -- CUDA workloads (Quadro P2200 passthrough)"
+  description   = "AI compute VM -- Ollama LLM host (RTX 6000 Ada passthrough)"
   tags          = ["metagross", "ai", "gpu"]
   image_file_id = proxmox_download_file.ubuntu_2404.id
 
-  cores        = 8
-  memory_mb    = 32768
-  disk_size_gb = 200
+  cores        = 16
+  memory_mb    = 65536  # pinned -- PCIe passthrough disables ballooning
+  cpu_type     = "host"  # expose AVX2/AVX-512 for CPU-offloaded model layers
+  disk_size_gb = 512
+  datastore    = var.ai_disk_datastore
 
   ip_address           = "${local.vms["metagross-ai"].ip}/24"
   gateway              = local.loc.gateway
@@ -43,7 +45,10 @@ module "ai" {
   timezone             = var.timezone
 
   machine          = "q35"
+  bios             = "ovmf"  # required -- RTX 6000 Ada has a UEFI-only VBIOS
   hostpci_mappings = var.ai_gpu_mappings
+  hostpci_rombar   = false   # rombar=0: on-card ROM hangs OVMF during POST
+  hostpci_romfile  = "vbios-rtx6000ada.bin"  # dumped VBIOS at /usr/share/kvm/
   # Fill in ai_gpu_mappings in terraform.tfvars after creating the Proxmox
-  # hardware mapping for quadro-p2200. See GPU passthrough section in docs/runbook.md.
+  # hardware mapping. See GPU passthrough section in docs/runbook.md.
 }
