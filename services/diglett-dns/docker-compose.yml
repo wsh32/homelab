@@ -10,7 +10,7 @@ services:
     network_mode: host  # needs port 53 on host IP
     volumes:
       - ./adguard:/opt/adguardhome/conf
-      - /mnt/nas/docker/adguardhome/work:/opt/adguardhome/work
+      - /var/lib/homelab/adguardhome/work:/opt/adguardhome/work
     # Pre-seeded AdGuardHome.yaml in ./adguard/ bypasses the setup wizard.
     # Admin password (bcrypt) and DNS rewrites are committed in AdGuardHome.yaml.
 
@@ -24,7 +24,7 @@ services:
       - "443:443"
     volumes:
       - ./headscale:/etc/headscale
-      - /mnt/nas/docker/headscale:/var/lib/headscale
+      - /var/lib/homelab/headscale:/var/lib/headscale
     env_file: /etc/headscale.env  # provides HEADSCALE_SERVER_URL, HEADSCALE_TLS_LETSENCRYPT_HOSTNAME
     # AdGuard runs on host network and takes port 53, breaking Docker's internal DNS (127.0.0.11).
     # Use public resolvers directly so OIDC issuer lookup (auth.wesleysoohoo.me) succeeds.
@@ -32,6 +32,18 @@ services:
       - 8.8.8.8
       - 8.8.4.4
     command: serve
+
+  headscale-litestream:
+    image: litestream/litestream:0.5.11
+    container_name: headscale-litestream
+    restart: unless-stopped
+    depends_on:
+      - headscale
+    volumes:
+      - /var/lib/homelab/headscale:/data
+      - /mnt/nas/docker/headscale-backup:/backup
+      - ./headscale-litestream.yml:/etc/litestream.yml:ro
+    command: replicate
 
   headplane:
     image: ghcr.io/tale/headplane:0.6.3
@@ -44,7 +56,7 @@ services:
     volumes:
       - ./headplane:/etc/headplane:ro
       - ./headscale:/etc/headscale:ro
-      - /mnt/nas/docker/headplane:/var/lib/headplane
+      - /var/lib/homelab/headplane:/var/lib/headplane
     dns:
       - 8.8.8.8
       - 8.8.4.4

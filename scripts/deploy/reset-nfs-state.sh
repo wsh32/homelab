@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# reset-nfs-state.sh -- wipe NFS-persisted service state before a fresh homelab rebuild.
+# reset-nfs-state.sh -- wipe NFS service backups before a fresh homelab rebuild.
 #
 # Run this from alakazam-deploy (or any host with /mnt/nas mounted) BEFORE running
 # ansible playbooks on a fresh Proxmox install. Media files (/mnt/nas/media) are
-# never touched.
+# never touched. Live data is on the VM disks and goes away with the VMs; this removes the
+# backups that ansible would otherwise restore into the new ones.
 #
 # Usage:
 #   ./scripts/deploy/reset-nfs-state.sh [--all] [service ...]
@@ -58,23 +59,24 @@ echo "NFS base: $NAS"
 echo ""
 
 for svc in "${targets[@]}"; do
-  dir="$NAS/$svc"
-  if [[ ! -d "$dir" ]]; then
-    echo "SKIP  $svc -- $dir not found"
-    continue
-  fi
-
   # Extra guard: refuse to wipe excluded services even if named explicitly
   case "$svc" in
-    step-ca|headscale|postgres-backup|vaultwarden-backup)
+    step-ca|traefik|headscale|authentik|vaultwarden|backups|*-backup|*-backups)
       echo "SKIP  $svc -- excluded (requires manual handling)"
       continue
       ;;
   esac
 
-  echo -n "WIPE  $dir ... "
-  rm -rf "${dir:?}"/*
-  echo "done"
+  # restic repositories, Litestream replica, and the pre-migration live location
+  found=false
+  for dir in "$NAS"/backups/*/"$svc" "$NAS"/backups/*/"$svc-data" "$NAS/$svc-backup" "$NAS/$svc"; do
+    [[ -d "$dir" ]] || continue
+    found=true
+    echo -n "WIPE  $dir ... "
+    rm -rf "${dir:?}"
+    echo "done"
+  done
+  $found || echo "SKIP  $svc -- nothing found"
 done
 
 echo ""

@@ -1,0 +1,145 @@
+---
+# Local data role -- keeps live service data on the VM disk and backs it up to NFS.
+#
+# Every service in network.yml with a `data:` key gets a local directory. When the
+# directory is missing or empty it is restored from the service's restic repository,
+# or copied once from its old live location on NFS. The caller must mount
+# local_data_nfs_mount first, so an unreachable NAS fails the play before any
+# service can start with empty data.
+#
+# `data:` options (all optional, `data: {}` uses the defaults):
+#   path              local directory            (default: /var/lib/homelab/<name>)
+#   owner             uid/gid of a new directory (default: "1000")
+#   exclude           rsync patterns that are never migrated or backed up
+#   backup            false = no restic backup   (default: true)
+#   litestream        database file replicated by Litestream, left out of restic
+#   backup_container  container that replicates data to NFS, kept running by the backup job
+#   containers        containers stopped during migration (default: [<name>])
+#   pause             pause the containers while their files are copied
+#   extra             list of further directories, each with name, path and the options above
+#
+# ansible/inventory/homelab.py applies the defaults and passes the list as `local_data`.
+
+- name: Pull restic image
+  community.docker.docker_image_pull:
+    name: "{{ local_data_restic_image }}"
+    pull: not_present
+  become: true
+
+- name: Create local data and staging directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ local_data_root }}"
+    - "{{ local_data_staging | dirname }}"
+  become: true
+
+- name: Create staging directory readable by root only
+  ansible.builtin.file:
+    path: "{{ local_data_staging }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  become: true
+
+- name: Verify NFS is mounted
+  ansible.builtin.command: mountpoint -q {{ local_data_nfs_mount }}
+  changed_when: false
+  become: true
+
+# Docker creates missing bind-mount sources, so a container started while the
+# NAS is down would write its "backups" to the VM disk. An immutable directory
+# under the mount point makes that fail instead.
+- name: Make the directory under the NFS mount point immutable
+  ansible.builtin.shell: |
+    set -eu
+    view=$(mktemp -d)
+    mount --bind / "$view"
+    trap 'umount "$view"; rmdir "$view"' EXIT
+    dir="$view{{ local_data_nfs_mount }}"
+    if lsattr -d "$dir" | cut -d' ' -f1 | grep -q i; then
+      exit 0
+    fi
+    chattr +i "$dir"
+    echo changed
+  args:
+    executable: /bin/bash
+  register: _local_data_guard
+  changed_when: "'changed' in _local_data_guard.stdout"
+  become: true
+
+- name: Create backup repository root on NFS
+  ansible.builtin.file:
+    path: "{{ local_data_repo_root }}"
+    state: directory
+  become: true
+
+- name: Prepare local data directory
+  ansible.builtin.include_tasks: item.yml
+  loop: "{{ local_data }}"
+  loop_control:
+    loop_var: data_item
+    label: "{{ data_item.name }}"
+
+- name: Install backup scripts
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/usr/local/sbin/{{ item }}"
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - homelab-backup
+    - homelab-backup-check
+  become: true
+
+- name: Write backup configuration
+  ansible.builtin.copy:
+    dest: /etc/homelab-backup.json
+    content: "{{ _config | to_nice_json }}\n"
+    owner: root
+    group: root
+    mode: "0600"
+  vars:
+    _config:
+      host: "{{ inventory_hostname }}"
+      nfs_mount: "{{ local_data_nfs_mount }}"
+      repo_root: "{{ local_data_repo_root }}"
+      staging: "{{ local_data_staging }}"
+      restic_image: "{{ local_data_restic_image }}"
+      ntfy_url: "{{ backup_ntfy_url }}"
+      max_age_hours: "{{ backup_max_age_hours | int }}"
+      items: "{{ local_data | selectattr('backup') | list }}"
+      containers: "{{ local_data | selectattr('backup_container', 'defined') | map(attribute='backup_container') | unique | list }}"
+  no_log: true
+  become: true
+
+- name: Install backup systemd units
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - homelab-backup.service
+    - homelab-backup.timer
+    - homelab-backup-check.service
+    - homelab-backup-check.timer
+  become: true
+
+- name: Enable backup timers
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: started
+    enabled: true
+    daemon_reload: true
+  loop:
+    - homelab-backup.timer
+    - homelab-backup-check.timer
+  become: true

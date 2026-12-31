@@ -19,9 +19,9 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - ./traefik/traefik.yml:/etc/traefik/traefik.yml:ro
       - ./traefik/dynamic:/etc/traefik/dynamic:ro
-      - /mnt/nas/docker/traefik/acme:/acme
+      - /var/lib/homelab/traefik/acme:/acme
       # step-ca root cert so LEGO can trust the ACME CA endpoint
-      - /mnt/nas/docker/step-ca/certs/root_ca.crt:/certs/root_ca.crt:ro
+      - /var/lib/homelab/step-ca/certs/root_ca.crt:/certs/root_ca.crt:ro
     environment:
       LEGO_CA_CERTIFICATES: /certs/root_ca.crt
 
@@ -34,7 +34,7 @@ services:
       - 192.168.0.2   # AdGuard on diglett-dns -- needed to resolve .home for ACME HTTP-01
       - 8.8.8.8
     volumes:
-      - /mnt/nas/docker/step-ca:/home/step
+      - /var/lib/homelab/step-ca:/home/step
     environment:
       DOCKER_STEPCA_INIT_NAME: Team Rocket
       DOCKER_STEPCA_INIT_DNS_NAMES: "step-ca,step-ca.wsh,localhost,192.168.0.20"
@@ -171,8 +171,8 @@ services:
       AUTHENTIK_BOOTSTRAP_TOKEN: ${AUTHENTIK_BOOTSTRAP_TOKEN}
       AUTHENTIK_HOST: ${AUTHENTIK_HOST:-}
     volumes:
-      - /mnt/nas/docker/authentik/media:/media
-      - /mnt/nas/docker/authentik/custom-templates:/templates
+      - /var/lib/homelab/authentik/media:/media
+      - /var/lib/homelab/authentik/custom-templates:/templates
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.auth-home.rule=Host(`auth.home`)"
@@ -209,8 +209,8 @@ services:
       AUTHENTIK_HOST: ${AUTHENTIK_HOST:-}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - /mnt/nas/docker/authentik/media:/media
-      - /mnt/nas/docker/authentik/custom-templates:/templates
+      - /var/lib/homelab/authentik/media:/media
+      - /var/lib/homelab/authentik/custom-templates:/templates
 
   # ── CA certificate install page ───────────────────────────────────────────
   ca-page:
@@ -220,7 +220,7 @@ services:
     volumes:
       - ./ca-page/nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - ./ca-page/index.html:/usr/share/nginx/html/index.html:ro
-      - /mnt/nas/docker/step-ca/certs/root_ca.crt:/certs/root_ca.crt:ro
+      - /var/lib/homelab/step-ca/certs/root_ca.crt:/certs/root_ca.crt:ro
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.ca-home.rule=Host(`ca.home`)"
@@ -236,7 +236,7 @@ services:
       - "traefik.http.services.ca-svc.loadbalancer.server.port=80"
 
   # ── Homepage dashboard (pokedex) ──────────────────────────────────────────
-  # Config in /mnt/nas/docker/homepage is written by Ansible: services.yaml is
+  # Config in /var/lib/homelab/homepage is written by Ansible: services.yaml is
   # rendered from network.yml, the rest is copied from ./homepage/. Widget API
   # keys come from Infisical via /etc/homepage.env (HOMEPAGE_VAR_*).
   homepage:
@@ -249,7 +249,7 @@ services:
       PUID: 1000
       PGID: 1000
     volumes:
-      - /mnt/nas/docker/homepage:/app/config
+      - /var/lib/homelab/homepage:/app/config
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.pokedex-home.rule=Host(`pokedex.home`)"
@@ -292,10 +292,16 @@ services:
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
+        set -o pipefail
         while true; do
-          file="/backups/dump_$(date +%Y%m%d_%H%M%S).sql.gz"
-          pg_dumpall -h postgres -U postgres | gzip > "$$file" \
-            && echo "Backup saved: $$file"
-          find /backups -name 'dump_*.sql.gz' -mtime +7 -delete
-          sleep 86400
+          file="/backups/dump_$$(date +%Y%m%d_%H%M%S).sql.gz"
+          if pg_dumpall -h postgres -U postgres | gzip > "$$file.partial" \
+              && mv "$$file.partial" "$$file"; then
+            echo "Backup saved: $$file"
+            find /backups -name 'dump_*' -mtime +7 -delete
+            sleep 86400
+          else
+            echo "Backup FAILED, retrying in 1h" >&2
+            sleep 3600
+          fi
         done

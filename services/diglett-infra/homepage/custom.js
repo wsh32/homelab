@@ -1,4 +1,4 @@
-// Copied to /mnt/nas/docker/homepage by the infra Ansible role.
+// Copied to /var/lib/homelab/homepage by the infra Ansible role.
 //
 // services.yaml links to <host>.home, which resolves to a LAN-only IP. When the
 // dashboard itself is opened as pokedex.wsh (over the tailnet), rewrite those

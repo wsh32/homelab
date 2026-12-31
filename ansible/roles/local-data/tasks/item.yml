@@ -1,0 +1,74 @@
+---
+- name: Check local data for {{ data_item.name }}
+  ansible.builtin.shell: ls -A {{ data_item.path }} 2>/dev/null | head -1
+  register: _data_contents
+  changed_when: false
+  become: true
+
+- name: Populate empty local data for {{ data_item.name }}
+  when: _data_contents.stdout == ''
+  vars:
+    _repo: "{{ local_data_repo_root }}/{{ data_item.name }}"
+    _legacy: "{{ local_data_nfs_mount }}/{{ data_item.name }}"
+    _partial: "{{ data_item.path }}.partial"
+  block:
+    - name: Check restic repository for {{ data_item.name }}
+      ansible.builtin.stat:
+        path: "{{ _repo }}/config"
+      register: _data_repo
+      become: true
+
+    - name: Check old NFS data for {{ data_item.name }}
+      ansible.builtin.shell: ls -A {{ _legacy }} 2>/dev/null | head -1
+      register: _data_legacy
+      changed_when: false
+      become: true
+
+    - name: Restore {{ data_item.name }} from restic
+      ansible.builtin.shell: |
+        set -eu
+        rm -rf "{{ _partial }}"
+        mkdir -p "{{ _partial }}"
+        docker run --rm --network none \
+          -v "{{ _repo }}:/repo" -v "{{ _partial }}:/out" \
+          {{ local_data_restic_image }} --insecure-no-password -r /repo \
+          restore "latest:/staging/{{ data_item.name }}" --target /out
+      become: true
+      when: _data_repo.stat.exists
+
+    # The first pass runs while the service is up, so it is only stopped for the
+    # much shorter second pass.
+    - name: Copy {{ data_item.name }} from its old NFS location
+      ansible.builtin.shell: |
+        set -eu
+        copy() {
+          rsync -a --delete {% for p in data_item.exclude %}--exclude='{{ p }}' {% endfor %} \
+            "{{ _legacy }}/" "{{ _partial }}/" || [ $? -eq 24 ]
+        }
+        mkdir -p "{{ _partial }}"
+        copy
+        for c in {{ data_item.containers | join(' ') }}; do
+          if docker inspect "$c" >/dev/null 2>&1; then docker stop -t 60 "$c"; fi
+        done
+        rsync -a --delete {% for p in data_item.exclude %}--exclude='{{ p }}' {% endfor %} \
+          "{{ _legacy }}/" "{{ _partial }}/"
+      become: true
+      when:
+        - not _data_repo.stat.exists
+        - _data_legacy.stdout != ''
+
+    - name: Move populated data into place for {{ data_item.name }}
+      ansible.builtin.shell: |
+        set -eu
+        if [ -d "{{ data_item.path }}" ]; then rmdir "{{ data_item.path }}"; fi
+        mv "{{ _partial }}" "{{ data_item.path }}"
+      become: true
+      when: _data_repo.stat.exists or _data_legacy.stdout != ''
+
+- name: Ensure local data directory exists for {{ data_item.name }}
+  ansible.builtin.file:
+    path: "{{ data_item.path }}"
+    state: directory
+    owner: "{{ data_item.owner }}"
+    group: "{{ data_item.owner }}"
+  become: true

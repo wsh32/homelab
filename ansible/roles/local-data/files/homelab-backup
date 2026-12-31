@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""Back up local service data to per-service restic repositories on NFS.
+
+Configured by /etc/homelab-backup.json (written by the local-data Ansible role).
+Each service is copied to a local staging directory, SQLite databases are replaced
+with consistent snapshots, and the result is saved with restic. The repositories
+have no password: they sit next to the NFS data they protect.
+"""
+import json
+import os
+import shutil
+import sqlite3
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+CONFIG = Path("/etc/homelab-backup.json")
+STAMP = Path("/var/lib/homelab-backup/last-success")
+PRUNE_HOUR = 4
+SQLITE_MAGIC = b"SQLite format 3\0"
+
+
+def run(*cmd, ok=(0,), timeout=1800):
+    result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    if result.returncode not in ok:
+        raise RuntimeError(f"{' '.join(cmd[:4])}... exited {result.returncode}: {result.stderr.strip()[-600:]}")
+    return result.stdout
+
+
+def ensure_mounted(mount):
+    if subprocess.run(["mountpoint", "-q", mount], timeout=60).returncode != 0:
+        run("mount", mount, timeout=120)
+    run("stat", "-f", mount, timeout=60)
+
+
+def ensure_running(container):
+    if run("docker", "inspect", "-f", "{{.State.Running}}", container, timeout=60).strip() != "true":
+        run("docker", "start", container, timeout=120)
+
+
+def snapshot_sqlite(live, staged):
+    """Replace a staged database file with a consistent snapshot of the live one."""
+    tmp = staged.with_name(staged.name + ".snapshot")
+    tmp.unlink(missing_ok=True)
+    source = sqlite3.connect(live, timeout=60)
+    target = sqlite3.connect(tmp)
+    try:
+        source.backup(target)
+    finally:
+        target.close()
+        source.close()
+    stat = live.stat()
+    os.chown(tmp, stat.st_uid, stat.st_gid)
+    shutil.copymode(live, tmp)
+    os.replace(tmp, staged)
+
+
+def stage(item, staging):
+    source, target = Path(item["path"]), Path(staging) / item["name"]
+    if not source.is_dir() or not any(source.iterdir()):
+        raise RuntimeError(f"{source} is missing or empty")
+    target.mkdir(parents=True, exist_ok=True)
+
+    excludes = list(item["exclude"])
+    if item.get("litestream"):
+        db = item["litestream"]
+        excludes += [f"/{db}", f"/.{db}-litestream"]
+    excludes += ["*-wal", "*-shm", "*-journal"]
+    rsync = ["rsync", "-a", "--delete", "--delete-excluded", *(f"--exclude={p}" for p in excludes)]
+
+    paused = []
+    try:
+        if item.get("pause"):
+            for container in item["containers"]:
+                run("docker", "pause", container, timeout=60)
+                paused.append(container)
+        run(*rsync, f"{source}/", f"{target}/", ok=(0, 24))
+    finally:
+        for container in paused:
+            run("docker", "unpause", container, timeout=60)
+
+    for staged in target.rglob("*"):
+        if staged.is_symlink() or not staged.is_file():
+            continue
+        with open(staged, "rb") as f:
+            is_sqlite = f.read(16) == SQLITE_MAGIC
+        live = source / staged.relative_to(target)
+        if is_sqlite and live.exists():
+            snapshot_sqlite(live, staged)
+
+
+def backup(item, cfg, prune):
+    name = item["name"]
+    stage(item, cfg["staging"])
+    repo = Path(cfg["repo_root"]) / name
+
+    def restic(*args):
+        return run(
+            "docker", "run", "--rm", "--network", "none", "--hostname", cfg["host"],
+            "-v", f"{cfg['staging']}/{name}:/staging/{name}:ro", "-v", f"{repo}:/repo",
+            cfg["restic_image"], "--insecure-no-password", "--no-cache", "-r", "/repo", *args,
+        )
+
+    if not (repo / "config").exists():
+        repo.mkdir(parents=True, exist_ok=True)
+        restic("init")
+    restic("unlock")
+    restic("backup", "--quiet", f"/staging/{name}")
+    if prune:
+        restic("forget", "--prune", "--keep-hourly", "24", "--keep-daily", "7", "--keep-weekly", "4")
+        restic("check")
+
+
+def main():
+    cfg = json.loads(CONFIG.read_text())
+    try:
+        ensure_mounted(cfg["nfs_mount"])
+    except Exception as e:
+        sys.exit(f"NFS is not available, nothing backed up: {e}")
+
+    failed = []
+    prune = time.localtime().tm_hour == PRUNE_HOUR
+    steps = [(c, lambda c=c: ensure_running(c)) for c in cfg["containers"]]
+    steps += [(i["name"], lambda i=i: backup(i, cfg, prune)) for i in cfg["items"]]
+    for name, step in steps:
+        try:
+            step()
+            print(f"ok      {name}", flush=True)
+        except Exception as e:
+            failed.append(name)
+            print(f"FAILED  {name}: {e}", file=sys.stderr, flush=True)
+    if failed:
+        sys.exit(f"failed: {', '.join(failed)}")
+    STAMP.touch()
+
+
+if __name__ == "__main__":
+    main()

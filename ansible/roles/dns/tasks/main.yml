@@ -26,20 +26,55 @@
     nfs_mount_path: /mnt/nas/docker
     nfs_source_path: "{{ nas_ip }}:/mnt/apps/docker"
 
-- name: Create persistent data directories
+- name: Create headscale Litestream backup directory on NFS
   ansible.builtin.file:
-    path: "{{ item }}"
+    path: /mnt/nas/docker/headscale-backup
     state: directory
-    mode: "0755"
-  loop:
-    - /mnt/nas/docker/adguardhome/work
-    - /mnt/nas/docker/headscale
-    - /mnt/nas/docker/headplane
+  become: true
+
+- name: Prepare local service data
+  ansible.builtin.include_role:
+    name: local-data
+
+- name: Check if headscale database exists
+  ansible.builtin.stat:
+    path: /var/lib/homelab/headscale/db.sqlite
+  register: _headscale_db
+  become: true
+
+- name: Check if headscale Litestream backup exists on NFS
+  ansible.builtin.stat:
+    path: /mnt/nas/docker/headscale-backup/db.sqlite
+  register: _headscale_db_backup
+  become: true
+
+- name: Restore headscale database from Litestream backup
+  ansible.builtin.shell: |
+    docker run --rm \
+      -v /var/lib/homelab/headscale:/data \
+      -v /mnt/nas/docker/headscale-backup:/backup \
+      -v /home/{{ ansible_user }}/homelab/services/diglett-dns/headscale-litestream.yml:/etc/litestream.yml:ro \
+      litestream/litestream:0.5.11 \
+      restore -config /etc/litestream.yml /data/db.sqlite
+  become: true
+  when:
+    - not _headscale_db.stat.exists
+    - _headscale_db_backup.stat.exists
+
+# Litestream copies the database's uid/gid to its replica files, and only uid
+# 1000 is writable under the NFS share's mapall=ubuntu.
+- name: Set headscale data owner to UID 1000
+  ansible.builtin.file:
+    path: /var/lib/homelab/headscale
+    state: directory
+    owner: "1000"
+    group: "1000"
+    recurse: true
   become: true
 
 - name: Generate headplane cookie secret (32 hex chars, regenerate if wrong length)
   ansible.builtin.shell: |
-    target=/mnt/nas/docker/headplane/cookie.secret
+    target=/var/lib/homelab/headplane/cookie.secret
     if [ ! -f "$target" ] || [ "$(tr -d '\n' < "$target" | wc -c)" -ne 32 ]; then
       openssl rand -hex 16 > "$target"
       chmod 600 "$target"
@@ -69,39 +104,19 @@
     line: "  base_url: \"https://headplane.wsh\""
   notify: Restart diglett-dns stack
 
-- name: Validate existing headplane API key against headscale
-  ansible.builtin.shell: |
-    [ -z "$KEY" ] && exit 1
-    docker exec headscale headscale apikeys list --output json 2>/dev/null \
-      | python3 -c "import sys,json,os; keys=json.load(sys.stdin); p=os.environ['KEY'][:10]; [sys.exit(0) for k in keys if k.get('prefix','').startswith(p)]; sys.exit(1)"
-  environment:
-    KEY: "{{ lookup('file', '/mnt/nas/docker/headplane/api.key', errors='ignore') | trim }}"
-  register: _hp_key_valid
-  failed_when: false
-  changed_when: false
+# dns.yml validates the key and creates a missing one after the stack is up.
+- name: Check if headplane API key exists
+  ansible.builtin.stat:
+    path: /var/lib/homelab/headplane/api.key
+  register: _hp_key_stat
   become: true
-
-- name: Create new headscale API key for headplane
-  ansible.builtin.shell: |
-    docker exec headscale headscale apikeys create --expiration 9999d --output json \
-      | tr -d '"'
-  register: _hp_new_api_key
-  become: true
-  when: _hp_key_valid.rc != 0
-
-- name: Save new headplane API key to NFS
-  ansible.builtin.copy:
-    content: "{{ _hp_new_api_key.stdout | trim }}"
-    dest: /mnt/nas/docker/headplane/api.key
-    mode: "0600"
-  become: true
-  when: _hp_key_valid.rc != 0
 
 - name: Read headplane API key for config injection
   ansible.builtin.slurp:
-    src: /mnt/nas/docker/headplane/api.key
+    src: /var/lib/homelab/headplane/api.key
   register: headplane_api_key_role
   become: true
+  when: _hp_key_stat.stat.exists
 
 - name: Inject headplane API key into config
   ansible.builtin.lineinfile:
@@ -109,6 +124,7 @@
     regexp: '^\s+api_key:'
     line: "  api_key: \"{{ headplane_api_key_role.content | b64decode | trim }}\""
   notify: Restart diglett-dns stack
+  when: _hp_key_stat.stat.exists
 
 # ── Headplane OIDC (conditional -- skipped until infra.yml has run) ────────────
 
@@ -144,7 +160,7 @@
         headscale_api_key: "{{ headplane_api_key_role.content | b64decode | trim }}"
         disable_api_key_login: false
   notify: Restart diglett-dns stack
-  when: _hp_oidc_env_stat.stat.exists and authentik_public_url is defined
+  when: _hp_oidc_env_stat.stat.exists and _hp_key_stat.stat.exists and authentik_public_url is defined
 
 # ── Headscale OIDC (conditional -- skipped until infra.yml has run) ────────────
 

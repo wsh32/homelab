@@ -140,7 +140,7 @@
 
     - name: Assign static Tailscale IP in headscale DB
       ansible.builtin.command: >-
-        sqlite3 /mnt/nas/docker/headscale/db.sqlite
+        sqlite3 /var/lib/homelab/headscale/db.sqlite
         "UPDATE nodes
          SET ipv4 = '{{ tailscale_ip }}'
          WHERE hostname = '{{ inventory_hostname }}'

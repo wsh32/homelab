@@ -23,7 +23,7 @@
 
 - name: Set Sonarr auth method to External
   ansible.builtin.replace:
-    path: /mnt/nas/docker/sonarr/config.xml
+    path: /var/lib/homelab/sonarr/config.xml
     regexp: '<AuthenticationMethod>[^<]*</AuthenticationMethod>'
     replace: '<AuthenticationMethod>External</AuthenticationMethod>'
   become: true
@@ -42,7 +42,7 @@
     _sonarr_key_in_infisical: "{{ sonarr_api_key != '' }}"
 
 - name: Read Sonarr API key from config.xml
-  ansible.builtin.shell: grep -oP '(?<=<ApiKey>)[^<]+' /mnt/nas/docker/sonarr/config.xml
+  ansible.builtin.shell: grep -oP '(?<=<ApiKey>)[^<]+' /var/lib/homelab/sonarr/config.xml
   register: _sonarr_key_file
   become: true
   changed_when: false

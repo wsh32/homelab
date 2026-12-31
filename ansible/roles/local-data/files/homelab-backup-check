@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""Alert through ntfy when homelab-backup has not succeeded recently.
+
+Reads local files only, so it still works while the NAS is down.
+"""
+import json
+import time
+import urllib.request
+from pathlib import Path
+
+STATE = Path("/var/lib/homelab-backup")
+STAMP, ALERTED = STATE / "last-success", STATE / "last-alert"
+
+cfg = json.loads(Path("/etc/homelab-backup.json").read_text())
+limit = cfg["max_age_hours"] * 3600
+now = time.time()
+
+if not STAMP.exists():
+    # Count from the first check on a VM that has never completed a backup.
+    first = STATE / "first-check"
+    if not first.exists():
+        first.touch()
+    age = now - first.stat().st_mtime
+else:
+    age = now - STAMP.stat().st_mtime
+
+if age <= limit:
+    ALERTED.unlink(missing_ok=True)
+    print(f"ok: last successful backup {age / 3600:.1f}h ago")
+elif ALERTED.exists() and now - ALERTED.stat().st_mtime < 24 * 3600:
+    print("backups are stale; alert already sent in the last 24h")
+else:
+    message = f"{cfg['host']}: no successful backup for {age / 3600:.0f}h"
+    if not cfg["ntfy_url"]:
+        raise SystemExit(f"{message} (backup_ntfy_url is not set, no alert sent)")
+    request = urllib.request.Request(
+        cfg["ntfy_url"], data=message.encode(), headers={"Title": "Homelab backup is stale", "Priority": "high"}
+    )
+    urllib.request.urlopen(request, timeout=30).close()
+    ALERTED.touch()
+    print(f"alert sent: {message}")

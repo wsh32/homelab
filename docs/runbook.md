@@ -724,8 +724,8 @@ branch using the deploy key registered on first run.
 3. Deploy with the block above (`terraform apply` then `ansible-playbook ansible/web.yml`).
 
 Choreboard specifics: its SQLite DB lives on local VM disk at `/var/lib/choreboard-data`
-(diglett-web mounts no NFS, matching the "SQLite off NFS" rule), so it survives container
-recreation but not a VM rebuild. Its admin password comes from `/etc/choreboard.env`, set
+(diglett-web is public-facing and mounts no NFS), so it survives container recreation but
+not a VM rebuild, and it has no backup. Its admin password comes from `/etc/choreboard.env`, set
 via `choreboard_admin_password` in `ansible/secrets.yml`. App code updates are fetched by
 git-sync within ~60s but need `docker compose restart choreboard` on the VM to reload the
 running uvicorn process.
@@ -736,8 +736,29 @@ running uvicorn process.
 3. From deploy VM: `./scripts/deploy.sh <node>`
    For geodude VMs: `HTTPS_PROXY=http://localhost:1055 terraform apply` then `ansible-playbook ansible/base.yml --limit geodude_vms`
 
-**Rebuild a VM from scratch:**
+**Back up and restore service data:**
 ```bash
+sudo systemctl start homelab-backup          # back up now
+journalctl -u homelab-backup -n 50           # result per service
+ls /mnt/nas/docker/backups/<vm>/             # one restic repository per service
+
+restic_repo() { sudo docker run --rm -v /mnt/nas/docker/backups/$(hostname)/$1:/repo -v /tmp/restore:/out \
+  restic/restic:0.18.1 --insecure-no-password -r /repo "${@:2}"; }
+restic_repo radarr snapshots
+restic_repo radarr restore latest:/staging/radarr --target /out
+```
+To replace live data with the latest backup, stop the container, move
+`/var/lib/homelab/<service>` aside, and re-run the VM's playbook.
+
+**Rebuild a VM from scratch:**
+
+The VM disk holds the live data, so take a final backup first and continue only if every
+line says `ok`. The rebuild restores from it. On diglett-infra also restart
+`postgres-backup` and check that a new dump appears, since dumps are otherwise daily.
+```bash
+ssh ubuntu@<vm-ip> 'sudo docker restart postgres-backup'   # diglett-infra only
+ssh ubuntu@<vm-ip> 'sudo systemctl start homelab-backup; journalctl -u homelab-backup -n 30'
+
 ssh ubuntu@192.168.0.7
 cd ~/homelab/terraform/<node>
 terraform destroy -target=module.<vm-name>

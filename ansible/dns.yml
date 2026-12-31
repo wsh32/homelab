@@ -237,13 +237,13 @@
 
     - name: Check if headplane API key is already provisioned
       ansible.builtin.stat:
-        path: /mnt/nas/docker/headplane/api.key
+        path: /var/lib/homelab/headplane/api.key
       register: headplane_api_key_stat
       become: true
 
-    - name: Read existing headplane API key from NFS
+    - name: Read existing headplane API key
       ansible.builtin.slurp:
-        src: /mnt/nas/docker/headplane/api.key
+        src: /var/lib/homelab/headplane/api.key
       register: _existing_api_key_raw
       become: true
       when: headplane_api_key_stat.stat.exists
@@ -284,17 +284,17 @@
              else headplane_apikey_result.stdout | from_json }}
       when: not _api_key_valid
 
-    - name: Write headscale API key to NFS
+    - name: Write headscale API key to disk
       ansible.builtin.copy:
         content: "{{ headplane_apikey }}"
-        dest: /mnt/nas/docker/headplane/api.key
+        dest: /var/lib/homelab/headplane/api.key
         mode: "0600"
       become: true
       when: not _api_key_valid
 
-    - name: Read headscale API key from NFS
+    - name: Read headscale API key
       ansible.builtin.slurp:
-        src: /mnt/nas/docker/headplane/api.key
+        src: /var/lib/homelab/headplane/api.key
       register: headplane_api_key_nfs
       become: true
 
