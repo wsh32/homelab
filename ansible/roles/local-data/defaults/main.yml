@@ -1,0 +1,11 @@
+---
+local_data: []  # set per host by ansible/inventory/homelab.py
+local_data_root: /var/lib/homelab
+local_data_staging: /var/lib/homelab-backup/staging
+local_data_nfs_mount: /mnt/nas/docker
+local_data_repo_root: "{{ local_data_nfs_mount }}/backups/{{ inventory_hostname }}"
+local_data_restic_image: restic/restic:0.18.1
+
+# ntfy topic URL that receives stale-backup alerts. Set in ansible/secrets.yml.
+backup_ntfy_url: ""
+backup_max_age_hours: 24

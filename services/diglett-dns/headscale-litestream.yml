@@ -1,0 +1,4 @@
+dbs:
+  - path: /data/db.sqlite
+    replicas:
+      - path: /backup/db.sqlite

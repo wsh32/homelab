@@ -49,7 +49,13 @@ docker exec postgres pg_dumpall -U postgres | gzip > /tmp/pgdump.sql.gz
 # Update image to postgres:17-alpine in docker-compose.yml
 # Wipe /var/lib/postgres, restart, restore from dump
 ```
-The NFS `postgres-backup` daily dump can serve as the dump source.
+The NFS `postgres-backup` hourly dump can serve as the dump source.
+
+### Choreboard Backup
+
+**What:** Back up `/var/lib/choreboard-data` on diglett-web.
+
+**Why:** It is the only service data without a backup. diglett-web serves public sites, so it should not mount the `docker` NFS share, which holds every other service's data. Use a dedicated export or have diglett-infra pull the data over SSH.
 
 ### Proxmox vzdump Backup Schedules
 

@@ -71,17 +71,21 @@ locations:
               - name: adguardhome
                 hostname: adguard
                 port: 3000       # network_mode: host; host port == container port
-                nfs_data: docker/adguardhome
+                data:            # filters are re-downloaded; config is in this repo
+                  backup: false
+                  exclude: ["/work/data/querylog.json*"]
                 authentik: none
               - name: headscale
                 port: 443
-                nfs_data: docker/headscale
+                data:
+                  litestream: db.sqlite
+                  backup_container: headscale-litestream
                 authentik: oidc
                 traefik: false   # headscale uses its own TLS, not Traefik
               - name: headplane
                 port: 3000
                 host_port: 3001  # container 3000 mapped to host 3001
-                nfs_data: docker/headplane
+                data: {}
                 authentik: oidc
               - name: cloudflare-ddns
                 authentik: none
@@ -98,34 +102,47 @@ locations:
             services:
               - name: traefik
                 port: 80
+                data: {}         # ACME certificates
                 authentik: none
                 traefik: false   # traefik itself; co-located services use Docker labels
               - name: step-ca
                 hostname: ca
                 port: 80         # ca-page container serves the UI on port 80
-                nfs_data: docker/step-ca
+                data:
+                  pause: true    # its Badger database cannot be copied while in use
                 authentik: none
               - name: postgres
                 port: 5432
+                data:            # dumped hourly by postgres-backup
+                  path: /var/lib/postgres
+                  owner: "70"
+                  backup: false
+                  backup_container: postgres-backup
                 authentik: none
                 traefik: false
               - name: infisical
                 port: 8080
-                nfs_data: docker/infisical-backups
                 authentik: none
               - name: vaultwarden
                 hostname: vault
                 port: 80
+                data:
+                  path: /var/lib/vaultwarden
+                  exclude: [/icon_cache]
+                  litestream: db.sqlite3
+                  backup_container: litestream
                 authentik: none
               - name: authentik
                 hostname: auth
                 port: 9000
-                nfs_data: docker/authentik
+                data:            # media and templates; its database is in postgres
+                  containers: [authentik-server, authentik-worker]
                 authentik: none
               - name: homepage
                 hostname: pokedex
                 port: 3000       # not published; Traefik reaches it on the compose network
-                nfs_data: docker/homepage
+                data:            # rendered by Ansible
+                  backup: false
                 authentik: none  # LAN/tailnet only; widgets are read-only
               - name: cloudflared
                 authentik: none
@@ -217,39 +234,47 @@ locations:
             services:
               - name: jellyfin
                 port: 8096
-                nfs_data: docker/jellyfin
+                data:
+                  exclude: [/data, /cache, /log]
+                  extra:
+                    - name: jellyfin-data
+                      path: /var/lib/jellyfin-data
+                      litestream: jellyfin.db
+                      backup_container: jellyfin-litestream
                 authentik: oidc
               - name: prowlarr
                 port: 9696
-                nfs_data: docker/prowlarr
+                data: {exclude: [/logs, "/logs.db*"]}
                 authentik: proxy
               - name: radarr
                 port: 7878
-                nfs_data: docker/radarr
+                data: {exclude: [/logs, "/logs.db*"]}
                 authentik: proxy
               - name: sonarr
                 port: 8989
-                nfs_data: docker/sonarr
+                data: {exclude: [/logs, "/logs.db*"]}
                 authentik: proxy
               - name: bazarr
                 port: 6767
-                nfs_data: docker/bazarr
+                data: {}
                 authentik: proxy
               - name: qbittorrent
                 port: 8080
-                nfs_data: docker/qbittorrent
+                data: {}
                 authentik: proxy
               - name: gluetun
+                data:            # server list, refreshed on every deploy
+                  backup: false
                 authentik: none
                 traefik: false
               - name: sabnzbd
                 port: 8080
                 host_port: 8085  # container 8080 mapped to host 8085
-                nfs_data: docker/sabnzbd
+                data: {}
                 authentik: proxy
               - name: seerr
                 port: 5055
-                nfs_data: docker/seerr
+                data: {}
                 authentik: oidc
               - name: unpackerr
                 authentik: none
@@ -257,33 +282,26 @@ locations:
               - name: photoprism
                 hostname: photos
                 port: 2342
-                nfs_data: docker/photoprism
                 authentik: none
               - name: calibre-web
                 hostname: books
                 port: 8083
-                nfs_data: docker/calibre-web
                 authentik: none
               - name: n8n
                 port: 5678
-                nfs_data: docker/n8n
                 authentik: none
               - name: couchdb
                 port: 5984
-                nfs_data: docker/couchdb
                 authentik: none
               - name: quartz
                 hostname: notes
                 port: 8080
-                nfs_data: docker/quartz
                 authentik: none
               - name: prometheus
                 port: 9090
-                nfs_data: docker/prometheus
                 authentik: none
               - name: grafana
                 port: 3000
-                nfs_data: docker/grafana
                 authentik: none
           machamp-dev:
             ip: 192.168.0.31

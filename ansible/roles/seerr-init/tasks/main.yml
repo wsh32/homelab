@@ -16,7 +16,7 @@
     python3 -c "
     import json, sys
     try:
-        d = json.load(open('/mnt/nas/docker/seerr/settings.json'))
+        d = json.load(open('/var/lib/homelab/seerr/settings.json'))
         k   = d.get('main', {}).get('apiKey', '') or d.get('apiKey', '')
         cid = d.get('clientId', '')
         print(k + '|' + cid)
@@ -175,7 +175,7 @@
 
 - name: Get Seerr DB file owner for docker run
   ansible.builtin.stat:
-    path: /mnt/nas/docker/seerr/db/db.sqlite3
+    path: /var/lib/homelab/seerr/db/db.sqlite3
   register: _seerr_db_stat
   when: >
     seerr_api_key != '' and seerr_api_key != 'placeholder'
@@ -188,7 +188,7 @@
     cmd: >-
       docker run --rm
       --user "{{ _seerr_db_stat.stat.uid }}:{{ _seerr_db_stat.stat.gid }}"
-      -v /mnt/nas/docker/seerr:/app/config
+      -v /var/lib/homelab/seerr:/app/config
       -v /tmp/seerr-db-init.py:/init.py:ro
       -e "JF_UID={{ _jellyfin_auth_for_seerr.json.User.Id }}"
       -e "JF_TOKEN={{ _jellyfin_auth_for_seerr.json.AccessToken }}"
@@ -233,7 +233,7 @@
     python3 -c "
     import json, sys
     try:
-        d = json.load(open('/mnt/nas/docker/seerr/settings.json'))
+        d = json.load(open('/var/lib/homelab/seerr/settings.json'))
         print(d.get('main', {}).get('apiKey', '') or d.get('apiKey', ''))
     except Exception:
         print('')
@@ -248,7 +248,7 @@
 
 - name: Read Seerr settings.json
   ansible.builtin.slurp:
-    src: /mnt/nas/docker/seerr/settings.json
+    src: /var/lib/homelab/seerr/settings.json
   register: _seerr_settings_json
   become: true
   when: jellyfin_api_key != '' and seerr_api_key != '' and seerr_api_key != 'placeholder'
@@ -281,7 +281,7 @@
   ansible.builtin.shell: |
     python3 -c "
     import json
-    with open('/mnt/nas/docker/seerr/settings.json') as f:
+    with open('/var/lib/homelab/seerr/settings.json') as f:
         s = json.load(f)
     changed = False
     pub = s.setdefault('public', {})
@@ -298,7 +298,7 @@
         jf.setdefault('port', 8096)
         changed = True
     if changed:
-        with open('/mnt/nas/docker/seerr/settings.json', 'w') as f:
+        with open('/var/lib/homelab/seerr/settings.json', 'w') as f:
             json.dump(s, f, indent=2)
         print('patched')
     else:
@@ -498,7 +498,7 @@
     python3 -c "
     import json, sys, os
 
-    path = '/mnt/nas/docker/seerr/settings.json'
+    path = '/var/lib/homelab/seerr/settings.json'
     try:
         with open(path) as f:
             d = json.load(f)

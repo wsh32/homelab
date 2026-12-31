@@ -312,7 +312,7 @@ Authentik provides OIDC SSO for internal services; configure OIDC clients post-d
 ### Services node (planned)
 
 Takes over all non-permanent services from Machamp when built. Migration is trivial -- all
-persistent data lives on Alakazam NFS, so services redeploy by retargeting Terraform.
+service data is restored from its NFS backups when it is redeployed on another VM.
 
 | Service | Notes |
 |---------|-------|
@@ -332,7 +332,7 @@ persistent data lives on Alakazam NFS, so services redeploy by retargeting Terra
 All services are configured without the web UI. Two accepted exceptions where scripting
 is infeasible: **HAOS** (stateful home automation, restored from backup) and **Vaultwarden**
 (client-side key derivation prevents scripted account creation -- one browser registration,
-persists on NFS forever).
+backed up to NFS by Litestream).
 
 ### AdGuard Home
 
@@ -402,7 +402,7 @@ implementing Bitwarden's full crypto client. Accepted as a one-time manual boots
 - Start Vaultwarden with `SIGNUPS_ALLOWED=true` (default on first boot)
 - Register at `https://vault.home` in a browser
 - Signups lock automatically after first account; `SIGNUPS_ALLOWED=false` enforced by env var on restart
-- Account persists on Alakazam NFS -- survives all VM rebuilds, never repeated
+- Account is backed up to Alakazam NFS -- survives all VM rebuilds, never repeated
 
 ### CouchDB (Obsidian LiveSync)
 
@@ -520,22 +520,39 @@ Stores every password a human types into a browser or UI:
 Service admin passwords are stored by each service's Ansible role immediately after the
 service is configured. Account creation is attempted automatically via the Bitwarden CLI
 (`bw register`) during `ansible/site.yml`; if the CLI doesn't support registration against
-Vaultwarden, one manual browser registration is the accepted fallback. Account persists on
-Alakazam NFS across all VM rebuilds so it never needs to be repeated.
+Vaultwarden, one manual browser registration is the accepted fallback. The account is
+restored from its NFS backup after a VM rebuild, so this never needs to be repeated.
 
 ---
 
-## Database Backup Strategy
+## Service Data and Backups
 
-Vaultwarden and Infisical databases are stored on **local VM disk** (not NFS) to avoid
-corruption from soft-mount interruptions. Backups go to Alakazam NFS.
+Live service data is on the **local VM disk**, in `/var/lib/homelab/<service>`. Alakazam
+NFS holds backups only, so services keep running while the NAS is down. Bulk media and
+photos are the exception and stay on NFS.
 
-| Service | DB | Backup method | Frequency |
-|---------|----|---------------|-----------|
-| Vaultwarden | SQLite | Litestream -- continuous WAL streaming to NFS | Continuous |
-| Infisical + Authentik | PostgreSQL | `pg_dumpall` cron → NFS | Daily |
+| Data | Backup method | Frequency |
+|------|---------------|-----------|
+| Vaultwarden, Headscale and Jellyfin databases | Litestream to `/mnt/nas/docker/{vaultwarden,headscale,jellyfin}-backup` | Continuous |
+| Infisical + Authentik (PostgreSQL) | `pg_dumpall` to `/mnt/nas/docker/postgres-backup` | Hourly; keeps 24 hours of dumps, then one per day for 7 days |
+| All other service data | restic to `/mnt/nas/docker/backups/<vm>/<service>` | Hourly; keeps 24 hourly, 7 daily, 4 weekly |
 
-Proxmox vzdump of the Infisical VM provides full disaster recovery (daily).
+The `local-data` Ansible role implements this from the `data:` entries in `network.yml`:
+
+- **Backup:** `homelab-backup.timer` copies each directory to a local staging area, takes
+  consistent snapshots of SQLite databases, and saves the result with restic. It stops if
+  NFS is not mounted, and restarts Litestream and dump containers that are down.
+- **Restore:** a missing or empty data directory is restored during deploy, before the
+  service starts. The deploy fails if NFS is unreachable, so nothing starts with empty data.
+- **Alert:** `homelab-backup-check.timer` notifies the ntfy topic in `backup_ntfy_url`
+  after 24 hours without a successful backup.
+
+The restic repositories have no password. Anyone who can read the NFS share can read them,
+as was already the case for the live data they replace.
+
+AdGuard Home, Homepage and Gluetun data is generated or downloaded again, so it is not
+backed up. Choreboard (diglett-web) has no backup: that VM is public-facing and does not
+mount NFS.
 
 ---
 
@@ -650,7 +667,7 @@ NUT clients: Machamp, Diglett, Alakazam (shut down gracefully on power loss)
 | Terraform code drift | Acknowledged -- code update deferred, plan is source of truth |
 | HAOS provisioning | Terraform provisions VM via qcow2 image download; config restored from Proxmox vzdump backup |
 | Reverse proxy for Diglett services | Single Traefik on Machamp; Diglett services as external backends by local IP |
-| Vaultwarden/Infisical DB location | Local VM disk; Vaultwarden via Litestream (continuous), shared PostgreSQL (Infisical + Authentik) via pg_dumpall daily |
+| Vaultwarden/Infisical DB location | Local VM disk; Vaultwarden via Litestream (continuous), shared PostgreSQL (Infisical + Authentik) via pg_dumpall hourly |
 | Infisical bootstrap | `ansible/infra.yml` deploys machamp-infra stack and bootstraps Infisical (admin, org, workspace) on first run. Run as: `INFISICAL_ADMIN_PASSWORD=<pass> ansible-playbook ansible/infra.yml`. Idempotent on re-run. |
 | Infisical role | Single source of truth for all machine-consumed secrets. VMs fetch via `infisical export` at boot using credentials in `/etc/infisical.env`. Service secrets seeded by each service's Ansible role at bring-up time; external API keys added manually. |
 | Vaultwarden role | Human-consumed secrets only (web UI admin passwords). Populated by each service's Ansible role after the service is configured. |

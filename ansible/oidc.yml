@@ -53,13 +53,13 @@
 
     - name: Check if headplane API key is provisioned
       ansible.builtin.stat:
-        path: /mnt/nas/docker/headplane/api.key
+        path: /var/lib/homelab/headplane/api.key
       register: _hp_api_key_stat
       become: true
 
     - name: Read headplane API key
       ansible.builtin.slurp:
-        src: /mnt/nas/docker/headplane/api.key
+        src: /var/lib/homelab/headplane/api.key
       register: _hp_api_key_raw
       become: true
       when: _hp_api_key_stat.stat.exists

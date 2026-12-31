@@ -24,7 +24,7 @@
 
 - name: Set Prowlarr auth method to External
   ansible.builtin.replace:
-    path: /mnt/nas/docker/prowlarr/config.xml
+    path: /var/lib/homelab/prowlarr/config.xml
     regexp: '<AuthenticationMethod>[^<]*</AuthenticationMethod>'
     replace: '<AuthenticationMethod>External</AuthenticationMethod>'
   become: true
@@ -43,7 +43,7 @@
     _prowlarr_key_in_infisical: "{{ prowlarr_api_key != '' }}"
 
 - name: Read Prowlarr API key from config.xml
-  ansible.builtin.shell: grep -oP '(?<=<ApiKey>)[^<]+' /mnt/nas/docker/prowlarr/config.xml
+  ansible.builtin.shell: grep -oP '(?<=<ApiKey>)[^<]+' /var/lib/homelab/prowlarr/config.xml
   register: _prowlarr_key_file
   become: true
   changed_when: false

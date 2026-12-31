@@ -17,6 +17,7 @@
 # NVIDIA drivers first -- installs drivers and reboots if needed so Docker
 # picks up the nvidia runtime on a clean kernel load.
 - import_playbook: gpu.yml
+  tags: [gpu]
 
 - name: Configure machamp-media (NFS, Infisical, compose stack)
   hosts: machamp-media
@@ -176,13 +177,35 @@
         force: true
       become: true
 
+    # ── Local service data ──────────────────────────────────────────────────────
+
+    - name: Prepare local service data
+      ansible.builtin.include_role:
+        name: local-data
+
+    - name: Read step-ca root certificate from diglett-infra
+      ansible.builtin.slurp:
+        src: /var/lib/homelab/step-ca/certs/root_ca.crt
+      register: _step_ca_root
+      delegate_to: diglett-infra
+      become: true
+
+    - name: Install step-ca root certificate for Jellyfin
+      ansible.builtin.copy:
+        content: "{{ _step_ca_root.content | b64decode }}"
+        dest: /etc/step-ca-root.crt
+        owner: root
+        group: root
+        mode: "0644"
+      become: true
+
     # ── SABnzbd config pre-seed ─────────────────────────────────────────────────
     # Must run before compose up -- SABnzbd's default port is 8080; without a
     # pre-seeded ini it boots on the wrong port and the API key won't match.
 
-    - name: Create SABnzbd config directory on NFS
+    - name: Create SABnzbd config directory
       ansible.builtin.file:
-        path: /mnt/nas/docker/sabnzbd
+        path: /var/lib/homelab/sabnzbd
         state: directory
       become: true
 
@@ -210,7 +233,7 @@
 
     - name: Pre-seed SABnzbd sabnzbd.ini (skips if already exists)
       ansible.builtin.copy:
-        dest: /mnt/nas/docker/sabnzbd/sabnzbd.ini
+        dest: /var/lib/homelab/sabnzbd/sabnzbd.ini
         force: false
         content: |
           [misc]
@@ -282,22 +305,22 @@
 
     - name: Create Seerr config directory with correct ownership (UID 1000)
       ansible.builtin.file:
-        path: /mnt/nas/docker/seerr
+        path: /var/lib/homelab/seerr
         state: directory
         owner: "1000"
         group: "1000"
         mode: "0755"
       become: true
 
-    - name: Create qBittorrent config directory on NFS
+    - name: Create qBittorrent config directory
       ansible.builtin.file:
-        path: /mnt/nas/docker/qbittorrent/qBittorrent
+        path: /var/lib/homelab/qbittorrent/qBittorrent
         state: directory
       become: true
 
     - name: Pre-seed qBittorrent.conf
       ansible.builtin.copy:
-        dest: /mnt/nas/docker/qbittorrent/qBittorrent/qBittorrent.conf
+        dest: /var/lib/homelab/qbittorrent/qBittorrent/qBittorrent.conf
         force: false
         content: |
           [Preferences]
@@ -451,7 +474,7 @@
         # reinstalls the pinned SSO plugin; its configuration XML is kept.
         - name: Find SSO plugin directories
           ansible.builtin.find:
-            paths: /mnt/nas/docker/jellyfin/plugins
+            paths: /var/lib/homelab/jellyfin/plugins
             patterns: "SSO-Auth_*"
             file_type: directory
           register: _jellyfin_sso_plugin_dirs
@@ -469,18 +492,18 @@
     # ── Gluetun server list ─────────────────────────────────────────────────────
     # gluetun's embedded servers.json grows stale when PIA rotates server IPs.
     # Run the gluetun update subcommand as a one-shot container before each
-    # deploy to write a fresh list to the NFS volume before gluetun starts.
+    # deploy to write a fresh list to the data directory before gluetun starts.
 
-    - name: Create gluetun data directory on NFS
+    - name: Create gluetun data directory
       ansible.builtin.file:
-        path: /mnt/nas/docker/gluetun
+        path: /var/lib/homelab/gluetun
         state: directory
       become: true
 
     - name: Refresh gluetun PIA server list
       ansible.builtin.shell: |
         docker run --rm \
-          -v /mnt/nas/docker/gluetun:/gluetun \
+          -v /var/lib/homelab/gluetun:/gluetun \
           {{ (_media_compose_config.stdout | from_json).services.gluetun.image }} \
           update -enduser --providers "private internet access"
       become: true

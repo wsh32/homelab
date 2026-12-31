@@ -15,6 +15,26 @@ def load_yaml(path):
         return yaml.safe_load(f)
 
 
+def build_local_data(services):
+    """Expand the `data:` keys of a VM's services into the local-data role's item list."""
+    items = []
+    for svc in services:
+        if 'data' not in svc:
+            continue
+        data = dict(svc['data'] or {})
+        extra = data.pop('extra', [])
+        for entry in [{'name': svc['name'], **data}, *extra]:
+            items.append({
+                'path': f"/var/lib/homelab/{entry['name']}",
+                'owner': '1000',
+                'exclude': [],
+                'backup': True,
+                'containers': data.get('containers', [svc['name']]),
+                **entry,
+            })
+    return items
+
+
 def build_inventory():
     script_dir = Path(__file__).resolve().parent  # ansible/inventory/
     ansible_dir = script_dir.parent               # ansible/
@@ -174,6 +194,7 @@ def build_inventory():
                         vmhvars['nvidia_disable_gsp_firmware'] = True
                 if vmattrs.get('services'):
                     vmhvars['services'] = vmattrs['services']
+                    vmhvars['local_data'] = build_local_data(vmattrs['services'])
                 if vmattrs.get('nfs_mounts') and nas_ip and nfs_exports:
                     resolved = []
                     for m in vmattrs['nfs_mounts']:

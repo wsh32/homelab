@@ -9,9 +9,9 @@
 
 # ── Encoding config ──────────────────────────────────────────────────────────
 
-- name: Create Jellyfin config directory on NFS
+- name: Create Jellyfin config directory
   ansible.builtin.file:
-    path: /mnt/nas/docker/jellyfin/config
+    path: /var/lib/homelab/jellyfin/config
     state: directory
     owner: ubuntu
     group: ubuntu
@@ -19,7 +19,7 @@
 - name: Deploy Jellyfin encoding.xml
   ansible.builtin.copy:
     src: "{{ playbook_dir }}/../services/machamp-media/config/jellyfin-encoding.xml"
-    dest: /mnt/nas/docker/jellyfin/config/encoding.xml
+    dest: /var/lib/homelab/jellyfin/config/encoding.xml
     owner: ubuntu
     group: ubuntu
     mode: "0644"
@@ -295,7 +295,7 @@
 
 - name: Check if SSO plugin DLL is already installed
   ansible.builtin.stat:
-    path: "/mnt/nas/docker/jellyfin/plugins/SSO-Auth_{{ jellyfin_sso_plugin_version }}/SSO-Auth.dll"
+    path: "/var/lib/homelab/jellyfin/plugins/SSO-Auth_{{ jellyfin_sso_plugin_version }}/SSO-Auth.dll"
   register: _sso_dll_stat
   when: _jf_oidc_env_stat.stat.exists
 
@@ -303,7 +303,7 @@
 # version built for an older Jellyfin ABI fails to load alongside the pinned one.
 - name: Find SSO plugin directories for other versions
   ansible.builtin.find:
-    paths: /mnt/nas/docker/jellyfin/plugins
+    paths: /var/lib/homelab/jellyfin/plugins
     patterns: "SSO-Auth_*"
     excludes: "SSO-Auth_{{ jellyfin_sso_plugin_version }}"
     file_type: directory
@@ -328,7 +328,7 @@
   block:
     - name: Create SSO plugin directory
       ansible.builtin.file:
-        path: "/mnt/nas/docker/jellyfin/plugins/SSO-Auth_{{ jellyfin_sso_plugin_version }}"
+        path: "/var/lib/homelab/jellyfin/plugins/SSO-Auth_{{ jellyfin_sso_plugin_version }}"
         state: directory
         mode: "0755"
       become: true
@@ -342,7 +342,7 @@
     - name: Extract SSO plugin
       ansible.builtin.unarchive:
         src: "/tmp/jellyfin-sso-{{ jellyfin_sso_plugin_version }}.zip"
-        dest: "/mnt/nas/docker/jellyfin/plugins/SSO-Auth_{{ jellyfin_sso_plugin_version }}"
+        dest: "/var/lib/homelab/jellyfin/plugins/SSO-Auth_{{ jellyfin_sso_plugin_version }}"
         remote_src: true
       become: true
 

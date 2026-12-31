@@ -1,4 +1,4 @@
-# Homepage settings -- copied to /mnt/nas/docker/homepage by the infra Ansible role.
+# Homepage settings -- copied to /var/lib/homelab/homepage by the infra Ansible role.
 # services.yaml and bookmarks.yaml are rendered from network.yml; do not add them here.
 # Reference: https://gethomepage.dev/configs/settings/
 title: Pokédex

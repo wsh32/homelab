@@ -1,0 +1,7 @@
+[Unit]
+Description=Alert when local service data backups are stale
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/homelab-backup-check
+TimeoutStartSec=2min

@@ -3,7 +3,7 @@
 # services.yaml is rendered from network.yml (all_location_services). These maps
 # only add presentation and widget details on top of that service list.
 
-homepage_config_dir: /mnt/nas/docker/homepage
+homepage_config_dir: /var/lib/homelab/homepage
 
 # Live widgets. `secret` is the Infisical key (machamp-media project) holding the
 # service's API key; the widget is only rendered once that key exists.

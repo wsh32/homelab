@@ -69,41 +69,6 @@
     - /mnt/nas/docker/vaultwarden-backup
   become: true
 
-- name: Create Traefik and step-ca NFS directories
-  ansible.builtin.file:
-    path: "{{ item.path }}"
-    state: directory
-    owner: "{{ item.owner }}"
-    group: "{{ item.owner }}"
-    mode: "0755"
-  loop:
-    - { path: /mnt/nas/docker/traefik/acme, owner: "1000" }
-    # step-ca runs as uid 1000 and writes its config/certs here on first init
-    - { path: /mnt/nas/docker/step-ca, owner: "1000" }
-  become: true
-
-- name: Create Authentik NFS media directories (owned by uid 1000 -- authentik container user)
-  ansible.builtin.file:
-    path: "{{ item }}"
-    state: directory
-    owner: "1000"
-    group: "1000"
-    mode: "0755"
-  loop:
-    - /mnt/nas/docker/authentik/media
-    - /mnt/nas/docker/authentik/media/public
-    - /mnt/nas/docker/authentik/custom-templates
-  become: true
-
-- name: Create Homepage NFS config directory
-  ansible.builtin.file:
-    path: "{{ homepage_config_dir }}"
-    state: directory
-    owner: "1000"
-    group: "1000"
-    mode: "0755"
-  become: true
-
 - name: Check for inconsistent state (data dir exists but NFS sentinel missing)
   ansible.builtin.shell: |
     sentinel=/mnt/nas/docker/infisical-backups/.secrets.env
@@ -264,6 +229,24 @@
         gunzip -c {{ _latest_pg_backup }} | docker exec -i postgres psql -U postgres
       become: true
 
+- name: Prepare local service data
+  ansible.builtin.include_role:
+    name: local-data
+
+- name: Create Traefik and Authentik data subdirectories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "1000"
+    group: "1000"
+    mode: "0755"
+  loop:
+    - /var/lib/homelab/traefik/acme
+    - /var/lib/homelab/authentik/media
+    - /var/lib/homelab/authentik/media/public
+    - /var/lib/homelab/authentik/custom-templates
+  become: true
+
 - name: Check if vaultwarden database exists
   ansible.builtin.stat:
     path: /var/lib/vaultwarden/db.sqlite3
@@ -362,7 +345,7 @@
 
 - name: Ensure step-ca root cert is world-readable (required by ca-page nginx container)
   ansible.builtin.file:
-    path: /mnt/nas/docker/step-ca/certs/root_ca.crt
+    path: /var/lib/homelab/step-ca/certs/root_ca.crt
     mode: "o+r"
   become: true
   # The file is written by the step-ca container on first init; skip gracefully if not yet present.
@@ -386,7 +369,7 @@
   become: true
 
 - name: Clear stale acme.json (Traefik serving a non-step-ca cert)
-  ansible.builtin.shell: truncate -s 0 /mnt/nas/docker/traefik/acme/acme.json
+  ansible.builtin.shell: truncate -s 0 /var/lib/homelab/traefik/acme/acme.json
   become: true
   register: acme_cleared
   # Only act when Traefik returned something -- empty means ACME still pending, don't interfere
@@ -637,7 +620,7 @@
 
 - name: Install step-ca root certificate so bw CLI trusts vault.home TLS
   ansible.builtin.copy:
-    src: /mnt/nas/docker/step-ca/certs/root_ca.crt
+    src: /var/lib/homelab/step-ca/certs/root_ca.crt
     dest: /usr/local/share/ca-certificates/step-ca.crt
     remote_src: true
     owner: root

@@ -5,7 +5,7 @@ set -euo pipefail
 
 USERNAME="${1:?Usage: $0 <jellyfin-username>}"
 SEERR_URL="http://localhost:5055"
-API_KEY=$(python3 -c "import json; print(json.load(open('/mnt/nas/docker/seerr/settings.json'))['main']['apiKey'])")
+API_KEY=$(python3 -c "import json; print(json.load(open('/var/lib/homelab/seerr/settings.json'))['main']['apiKey'])")
 
 USER_ID=$(curl -sf "$SEERR_URL/api/v1/user?take=100" \
   -H "X-Api-Key: $API_KEY" \

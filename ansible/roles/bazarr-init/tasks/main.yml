@@ -6,15 +6,15 @@
 # - Creates English language profile and sets as default
 # - Restarts Bazarr if config changed
 
-- name: Create Bazarr config directory on NFS
+- name: Create Bazarr config directory
   ansible.builtin.file:
-    path: /mnt/nas/docker/bazarr/config
+    path: /var/lib/homelab/bazarr/config
     state: directory
   become: true
 
 - name: Pre-seed Bazarr config.ini (skips if already exists)
   ansible.builtin.copy:
-    dest: /mnt/nas/docker/bazarr/config/config.ini
+    dest: /var/lib/homelab/bazarr/config/config.ini
     force: false
     content: |
       [auth]
@@ -60,7 +60,7 @@
 
 - name: Read Bazarr API key from config.yaml
   ansible.builtin.shell: >-
-    python3 -c "import yaml; d=yaml.safe_load(open('/mnt/nas/docker/bazarr/config/config.yaml')); print(d.get('auth',{}).get('apikey',''))"
+    python3 -c "import yaml; d=yaml.safe_load(open('/var/lib/homelab/bazarr/config/config.yaml')); print(d.get('auth',{}).get('apikey',''))"
   register: _bazarr_key_file
   changed_when: false
   failed_when: false
@@ -100,7 +100,7 @@
     python3 << 'EOF'
     import yaml
 
-    with open('/mnt/nas/docker/bazarr/config/config.yaml') as f:
+    with open('/var/lib/homelab/bazarr/config/config.yaml') as f:
         cfg = yaml.safe_load(f)
 
     changed = False
@@ -119,7 +119,7 @@
         changed = True
 
     if changed:
-        with open('/mnt/nas/docker/bazarr/config/config.yaml', 'w') as f:
+        with open('/var/lib/homelab/bazarr/config/config.yaml', 'w') as f:
             yaml.dump(cfg, f, default_flow_style=False, allow_unicode=True)
         print('changed')
     else:
@@ -171,7 +171,7 @@
     python3 << 'EOF'
     import yaml, json
 
-    with open('/mnt/nas/docker/bazarr/config/config.yaml') as f:
+    with open('/var/lib/homelab/bazarr/config/config.yaml') as f:
         cfg = yaml.safe_load(f)
 
     profiles = json.loads({{ _bazarr_lang_profiles_current.content | to_json }})
@@ -194,7 +194,7 @@
             changed = True
 
     if changed:
-        with open('/mnt/nas/docker/bazarr/config/config.yaml', 'w') as f:
+        with open('/var/lib/homelab/bazarr/config/config.yaml', 'w') as f:
             yaml.dump(cfg, f, default_flow_style=False, allow_unicode=True)
         print('changed')
     else:

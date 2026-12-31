@@ -28,7 +28,7 @@
 
 - name: Force qBittorrent.conf with subnet whitelist auth bypass
   ansible.builtin.copy:
-    dest: /mnt/nas/docker/qbittorrent/qBittorrent/qBittorrent.conf
+    dest: /var/lib/homelab/qbittorrent/qBittorrent/qBittorrent.conf
     force: true
     content: |
       [Preferences]
