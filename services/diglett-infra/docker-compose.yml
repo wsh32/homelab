@@ -298,10 +298,12 @@ services:
           if pg_dumpall -h postgres -U postgres | gzip > "$$file.partial" \
               && mv "$$file.partial" "$$file"; then
             echo "Backup saved: $$file"
+            # Keep every dump for a day, then the last dump of each day for a week.
             find /backups -name 'dump_*' -mtime +7 -delete
-            sleep 86400
+            find /backups -name 'dump_*.sql.gz' -mmin +1440 | sort -r \
+              | awk -F_ 'seen[$$2]++' | xargs -r rm -f
           else
             echo "Backup FAILED, retrying in 1h" >&2
-            sleep 3600
           fi
+          sleep 3600
         done

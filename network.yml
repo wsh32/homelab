@@ -113,7 +113,7 @@ locations:
                 authentik: none
               - name: postgres
                 port: 5432
-                data:            # dumped daily by postgres-backup
+                data:            # dumped hourly by postgres-backup
                   path: /var/lib/postgres
                   owner: "70"
                   backup: false

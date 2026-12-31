@@ -753,8 +753,8 @@ To replace live data with the latest backup, stop the container, move
 **Rebuild a VM from scratch:**
 
 The VM disk holds the live data, so take a final backup first and continue only if every
-line says `ok`. The rebuild restores from it. On diglett-infra also restart
-`postgres-backup` and check that a new dump appears, since dumps are otherwise daily.
+line says `ok`. On diglett-infra also restart `postgres-backup`, which writes a new dump
+immediately, and check that it appears in `/mnt/nas/docker/postgres-backup`.
 ```bash
 ssh ubuntu@<vm-ip> 'sudo docker restart postgres-backup'   # diglett-infra only
 ssh ubuntu@<vm-ip> 'sudo systemctl start homelab-backup; journalctl -u homelab-backup -n 30'
@@ -762,8 +762,30 @@ ssh ubuntu@<vm-ip> 'sudo systemctl start homelab-backup; journalctl -u homelab-b
 ssh ubuntu@192.168.0.7
 cd ~/homelab/terraform/<node>
 terraform destroy -target=module.<vm-name>
-cd ~/homelab && ./scripts/deploy.sh <node>
+cd ~/homelab && ./scripts/deploy.sh <node>   # Terraform and base.yml only
 ```
+
+`deploy.sh` leaves the VM without services or data. Run the VM's playbooks next. They
+restore each empty data directory from its NFS backup before starting the service, and
+stop if NFS is unreachable:
+
+| VM | Playbooks, in order |
+|----|---------------------|
+| diglett-dns | `dns.yml`, `oidc.yml` |
+| diglett-infra | `infra.yml` |
+| machamp-media | `media.yml`, `arr-init.yml` (diglett-infra must be up) |
+
+```bash
+cd ~/homelab/ansible && ansible-playbook <playbook>
+```
+
+Then check that the services have their data, and that backups work from the new VM:
+```bash
+ssh ubuntu@<vm-ip> 'sudo docker ps -a; sudo systemctl start homelab-backup; journalctl -u homelab-backup -n 30'
+```
+
+If the VM is missing from the tailnet, run `headscale.yml`. It re-enrolls every VM, so
+tailnet connections drop briefly.
 
 **Add a new physical device:**
 1. Add to `network.yml` under the appropriate location's `nodes` with the correct `type`

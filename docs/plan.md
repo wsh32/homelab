@@ -534,7 +534,7 @@ photos are the exception and stay on NFS.
 | Data | Backup method | Frequency |
 |------|---------------|-----------|
 | Vaultwarden, Headscale and Jellyfin databases | Litestream to `/mnt/nas/docker/{vaultwarden,headscale,jellyfin}-backup` | Continuous |
-| Infisical + Authentik (PostgreSQL) | `pg_dumpall` to `/mnt/nas/docker/postgres-backup` | Daily, kept 7 days |
+| Infisical + Authentik (PostgreSQL) | `pg_dumpall` to `/mnt/nas/docker/postgres-backup` | Hourly; keeps 24 hours of dumps, then one per day for 7 days |
 | All other service data | restic to `/mnt/nas/docker/backups/<vm>/<service>` | Hourly; keeps 24 hourly, 7 daily, 4 weekly |
 
 The `local-data` Ansible role implements this from the `data:` entries in `network.yml`:
@@ -553,12 +553,6 @@ as was already the case for the live data they replace.
 AdGuard Home, Homepage and Gluetun data is generated or downloaded again, so it is not
 backed up. Choreboard (diglett-web) has no backup: that VM is public-facing and does not
 mount NFS.
-
----------|----|---------------|-----------|
-| Vaultwarden | SQLite | Litestream -- continuous WAL streaming to NFS | Continuous |
-| Infisical + Authentik | PostgreSQL | `pg_dumpall` cron → NFS | Daily |
-
-Proxmox vzdump of the Infisical VM provides full disaster recovery (daily).
 
 ---
 
@@ -673,7 +667,7 @@ NUT clients: Machamp, Diglett, Alakazam (shut down gracefully on power loss)
 | Terraform code drift | Acknowledged -- code update deferred, plan is source of truth |
 | HAOS provisioning | Terraform provisions VM via qcow2 image download; config restored from Proxmox vzdump backup |
 | Reverse proxy for Diglett services | Single Traefik on Machamp; Diglett services as external backends by local IP |
-| Vaultwarden/Infisical DB location | Local VM disk; Vaultwarden via Litestream (continuous), shared PostgreSQL (Infisical + Authentik) via pg_dumpall daily |
+| Vaultwarden/Infisical DB location | Local VM disk; Vaultwarden via Litestream (continuous), shared PostgreSQL (Infisical + Authentik) via pg_dumpall hourly |
 | Infisical bootstrap | `ansible/infra.yml` deploys machamp-infra stack and bootstraps Infisical (admin, org, workspace) on first run. Run as: `INFISICAL_ADMIN_PASSWORD=<pass> ansible-playbook ansible/infra.yml`. Idempotent on re-run. |
 | Infisical role | Single source of truth for all machine-consumed secrets. VMs fetch via `infisical export` at boot using credentials in `/etc/infisical.env`. Service secrets seeded by each service's Ansible role at bring-up time; external API keys added manually. |
 | Vaultwarden role | Human-consumed secrets only (web UI admin passwords). Populated by each service's Ansible role after the service is configured. |

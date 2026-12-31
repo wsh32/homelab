@@ -49,7 +49,7 @@ docker exec postgres pg_dumpall -U postgres | gzip > /tmp/pgdump.sql.gz
 # Update image to postgres:17-alpine in docker-compose.yml
 # Wipe /var/lib/postgres, restart, restore from dump
 ```
-The NFS `postgres-backup` daily dump can serve as the dump source.
+The NFS `postgres-backup` hourly dump can serve as the dump source.
 
 ### Choreboard Backup
 
