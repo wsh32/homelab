@@ -297,6 +297,7 @@ locations:
                 hostname: notes
                 port: 8080
                 authentik: none
+                traefik: false   # not deployed; port 8080 is qbittorrent, so a route would bypass authentik
               - name: prometheus
                 port: 9090
                 authentik: none
