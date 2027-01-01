@@ -96,40 +96,8 @@ EOF
 
 ## 3. GPU passthrough (one-time, requires VM restart)
 
-### 3a. Find the P2200's PCI address
-
-```bash
-ssh root@machamp "lspci | grep -i quadro"
-# Example output:
-#   01:00.0 VGA compatible controller: NVIDIA Corporation GP106GL [Quadro P2200] ...
-#   01:00.1 Audio device: NVIDIA Corporation GP106 High Definition Audio ...
-```
-
-### 3b. Configure Terraform
-
-Edit `terraform/machamp/terraform.tfvars` (not committed -- lives on `alakazam-deploy`):
-
-```hcl
-services_gpu_pci_ids = ["0000:01:00.0"]
-# If you also want the GPU's audio function:
-# services_gpu_pci_ids = ["0000:01:00.0", "0000:01:00.1"]
-```
-
-### 3c. Apply and reboot
-
-```bash
-cd terraform/machamp
-terraform plan    # verify only hostpci is added, no VM replacement
-terraform apply
-```
-
-Proxmox will show the VM as needing a restart. Reboot it:
-
-```bash
-ssh root@machamp "qm reboot 100"
-```
-
-Wait for it to come back up before continuing.
+Host preparation (BIOS, VFIO binding, PCI mapping) and attaching the GPU are covered in
+[GPU passthrough](runbook.md#gpu-passthrough-rtx-3060--machamp-media) in the runbook.
 
 ---
 
@@ -148,7 +116,7 @@ Verify after completion:
 
 ```bash
 ssh ubuntu@machamp-media.ts.home "nvidia-smi"
-# Should show: NVIDIA Quadro P2200
+# Should show: NVIDIA GeForce RTX 3060
 ```
 
 ---
@@ -236,7 +204,7 @@ ansible-playbook ansible/site.yml
 ## 8. Verification checklist
 
 ```
-[ ] nvidia-smi shows Quadro P2200 on machamp-media
+[ ] nvidia-smi shows RTX 3060 on machamp-media
 [ ] docker logs gluetun shows VPN connected
 [ ] curl from qBittorrent container returns a PIA exit IP:
       docker exec qbittorrent curl -s https://ipinfo.io | grep org

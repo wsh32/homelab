@@ -60,7 +60,7 @@ Root module for Machamp. VM ID range 100–199, IP range `192.168.0.30–49`.
 
 **`main.tf`** -- Defines:
 - `proxmox_virtual_environment_download_file.ubuntu_2404` -- downloads the Ubuntu 24.04 cloud image once.
-- `module.services` -- `machamp-media` VM (VM 100, `192.168.0.30`, 8 cores, 32GB): media services stack (Jellyfin, Servarr, qBittorrent). Quadro P2200 passthrough for Jellyfin transcoding.
+- `module.services` -- `machamp-media` VM (VM 100, `192.168.0.30`, 8 cores, 32GB): media services stack (Jellyfin, Servarr, qBittorrent). RTX 3060 passthrough for Jellyfin transcoding.
 - `module.dev` -- `machamp-dev` VM (VM 101, `192.168.0.31`, 6 cores, 16GB): personal development workstation.
 - `module.infra` -- `diglett-infra` VM (VM 201, `192.168.0.20`, 4 cores, 12GB): Traefik, step-ca, Infisical, Vaultwarden, Authentik, Litestream.
 
@@ -103,7 +103,7 @@ Not yet created.
 Docker Compose stack for the `machamp-media` VM. This is the main services stack.
 
 **`docker-compose.yml`** -- Media services stack:
-- **Jellyfin** -- media server; Quadro P2200 NVIDIA runtime for hardware transcoding
+- **Jellyfin** -- media server; RTX 3060 NVIDIA runtime for hardware transcoding
 - **Prowlarr, Radarr, Sonarr** -- Servarr stack
 - **Gluetun** -- VPN gateway sidecar
 - **qBittorrent** -- torrent client; routed through Gluetun

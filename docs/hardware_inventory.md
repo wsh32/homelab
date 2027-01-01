@@ -4,11 +4,11 @@ What hardware do I own that is part of my homelab?
 
 ## Compute
 * Lenovo P620 ThinkStation
-    * Nickname: machamp
-    * Role: Main compute node
+    * Nickname: metagross
+    * Role: AI compute node
     * OS: Proxmox
     * CPU: AMD Threadripper 3975WX (32c/64t)
-    * GPU: Nvidia RTX 3060, Nvidia Quadro P2200
+    * GPU: Nvidia RTX 6000 Ada, Nvidia Quadro P2200
     * RAM: 128GB ECC DDR4
     * Boot drive: 500GB SATA SSD
     * NVMe storage: 2x 2TB NVMe SSD
@@ -42,16 +42,16 @@ What hardware do I own that is part of my homelab?
     * HDD: 4x 8TB
     * NVMe storage: 2x 2TB NVMe
 
-* Custom Build (planned)
-    * Nickname: tbd
+* Custom Build
+    * Nickname: machamp
     * Role: Services node
-    * OS: Proxmox (planned)
+    * OS: Proxmox
+    * Motherboard: ASRock B550M Steel Legend (BIOS P3.90)
     * CPU: Ryzen 7 3700x (8c/16t)
-    * RAM: 128GB DDR4
-    * GPU: none (P2200 is on Machamp; will migrate to this node with the services VM when built)
-    * Boot drive: tbd (small SSD)
-    * NVMe storage: 2TB NVMe SSD
-    * Status: Not yet built
+    * NIC: Realtek RTL8125 2.5GbE (Proxmox names it nic0)
+    * RAM: 128GB DDR4 (4x 32GB Corsair CMK64GX4M2D3600C18, run at 2133 with XMP off)
+    * GPU: Nvidia RTX 3060 (`0000:06:00.0`, passed through to machamp-media)
+    * NVMe storage: WD_BLACK SN7100, Samsung PM9A1/980 PRO
 
 * Orange Pi Zero 3
     * Nickname: tbd

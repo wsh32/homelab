@@ -168,14 +168,6 @@ The NFS `postgres-backup` hourly dump can serve as the dump source.
 
 ## Services
 
-### GPU Passthrough: Machamp Host Setup
-
-**What:** Configure Machamp host for VFIO GPU passthrough.
-
-**Work:** On Machamp host, add `amd_iommu=on` to GRUB kernel params, load VFIO modules, bind the Quadro P2200 to VFIO before Proxmox claims it; document exact PCI addresses in `docs/hardware_inventory.md`.
-
-**Note:** Module extension in Terraform is already done (`hostpci_devices` variable). Once PCI address is confirmed (`ssh root@machamp lspci | grep -i quadro`), fill in `services_gpu_pci_ids` in `terraform/machamp/terraform.tfvars`.
-
 ### Radarr/Sonarr Quality Profiles
 
 **What:** Configure quality profiles via the arr API in the init roles instead of manually through the UI.

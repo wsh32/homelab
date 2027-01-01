@@ -19,4 +19,4 @@ vm_password = "REPLACE_ME"
 
 # Proxmox hardware mapping name(s) for GPU passthrough -- see docs/runbook.md for setup steps.
 # The mapping must be created via pvesh on the Proxmox host before applying.
-services_gpu_mappings = ["quadro-p2200"]
+services_gpu_mappings = ["rtx-3060"]
