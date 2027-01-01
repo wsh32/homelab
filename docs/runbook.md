@@ -420,7 +420,7 @@ ansible-playbook ansible/proxmox.yml
 ```
 
 This configures Machamp and Diglett: CPU governor, power tuning, and PCI hardware mappings
-(e.g. `quadro-p2200` on machamp). PCI mappings are defined under `pci_mappings` in
+(e.g. `rtx-3060` on machamp). PCI mappings are defined under `pci_mappings` in
 `network.yml` and reconciled idempotently -- safe to re-run. Each run re-reads the device's
 live IOMMU group and updates the stored mapping if it has drifted (IOMMU group numbers can
 change after a kernel or BIOS update), so re-running clears the "iommugroup does not match"
@@ -639,10 +639,40 @@ At this point:
 
 ---
 
-## GPU passthrough (Quadro P2200 → machamp-media)
+## GPU passthrough (RTX 3060 → machamp-media)
 
-The Proxmox PCI mapping (`quadro-p2200`) is created automatically by `ansible/proxmox.yml`
-(Phase 3). After `terraform apply` provisions machamp-media with the GPU attached:
+### Host BIOS settings (machamp, ASRock B550M Steel Legend)
+
+| Setting | Value |
+|---------|-------|
+| SVM Mode | Enabled |
+| Advanced → AMD CBS → NBIO Common Options → IOMMU | Enabled |
+| OC Tweaker → XMP profile | Off |
+
+Keep XMP off. With the RAM's 3600 profile loaded, IOMMU worked on the first boot after saving
+the BIOS and was back to Disabled on the next one, which stops machamp-media from starting.
+After loading BIOS defaults (XMP off) and enabling IOMMU again, it stayed on across restarts.
+
+Check after any BIOS change, ideally over two restarts:
+
+```bash
+ssh root@192.168.0.8 'ls /sys/kernel/iommu_groups | wc -l; lspci -nnk -s 06:00 | grep "in use"'
+# Expected: a non-zero group count, and vfio-pci for both 06:00.0 and 06:00.1
+```
+
+### Reserve the GPU on the host
+
+```bash
+ansible-playbook proxmox-bridge.yml --limit machamp
+ansible-playbook proxmox.yml --limit machamp --tags vfio-bind,pci-mappings
+ansible machamp -b -m reboot
+```
+
+This creates the bridges and the `rtx-3060` PCI mapping, and binds the GPU to `vfio-pci`. It is
+machamp's only GPU, so the HDMI output goes blank once Proxmox starts. The BIOS still displays;
+`systemctl reboot --firmware-setup` restarts straight into it.
+
+After `terraform apply` provisions machamp-media with the GPU attached:
 
 ### Install NVIDIA drivers
 
@@ -650,7 +680,7 @@ The Proxmox PCI mapping (`quadro-p2200`) is created automatically by `ansible/pr
 ansible-playbook ansible/gpu.yml
 ```
 
-The role installs `nvidia-driver-550-server`, adds the NVIDIA container toolkit, merges
+The role installs the NVIDIA server driver, adds the NVIDIA container toolkit, merges
 the nvidia runtime into Docker's `daemon.json`, and reboots the VM if the driver was
 newly installed.
 
@@ -658,7 +688,7 @@ newly installed.
 
 ```bash
 ssh ubuntu@192.168.0.30 nvidia-smi
-# Expected: Quadro P2200 listed, driver version ~550.x
+# Expected: NVIDIA GeForce RTX 3060 listed
 ```
 
 Jellyfin's `encoding.xml` is already bind-mounted with NVENC enabled. Check
@@ -669,7 +699,7 @@ Jellyfin → Dashboard → Playback -- hardware acceleration should show NVENC/N
 If `terraform apply` (or starting machamp-media) fails with:
 
 ```
-PCI device mapping invalid (hardware probably changed): 'iommugroup' does not match for 'quadro-p2200' (21 != 23)
+PCI device mapping invalid (hardware probably changed): 'iommugroup' does not match for 'rtx-3060' (2 != 3)
 ```
 
 the GPU's IOMMU group renumbered (typically after a kernel or BIOS update) and the stored

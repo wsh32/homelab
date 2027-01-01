@@ -213,7 +213,7 @@ services that depend on those external keys.
 |----|-----|------|-------|
 | Proxmox host | 4GB | -- | OS overhead |
 | machamp-infra | 12GB | 4 | Infisical + Vaultwarden + Authentik |
-| machamp-media | 32GB | 8 | All Docker Compose services; GPU passthrough (Quadro P2200) for Jellyfin |
+| machamp-media | 32GB | 8 | All Docker Compose services; GPU passthrough (RTX 3060) for Jellyfin |
 | machamp-dev | 16GB | 6 | Development workstation |
 | Headroom | 64GB | -- | Future VMs / workloads |
 
@@ -316,7 +316,7 @@ service data is restored from its NFS backups when it is redeployed on another V
 
 | Service | Notes |
 |---------|-------|
-| Jellyfin | GPU transcoding via P2200 (migrates with services VM) |
+| Jellyfin | GPU transcoding via RTX 3060 |
 | Servarr stack | Radarr, Sonarr, Prowlarr |
 | PhotoPrism | Photo archive and browsing |
 | Calibre-Web | Ebook server |
